@@ -190,7 +190,7 @@ dialog p { margin: 0 0 10px; color: var(--suave); }
 <script id="nucleo">
 // Método de giros: misma lógica que tools\gpx_giros_osm.py. Si cambia uno, cambiar el otro.
 const GirosOSM = (() => {
-  const R = 6371000, L = 20, TOL_RAMA = 40, CERCANA = 35, FUSION = 15;
+  const R = 6371000, L = 20, TOL_RAMA = 40, CERCANA = 35, FUSION = 15, VUELTA = 25;
   const NO_SALIDA = new Set(["footway", "path", "cycleway", "steps", "pedestrian", "bridleway"]);
   const EXCLUIDOS = "proposed|construction|razed|abandoned|platform|raceway|bus_guideway|corridor|elevator|escalator";
   const TU = 1003, TSHL = 1019, TL = 1000, TSLL = 1017, KL = 1015, C = 1002, KR = 1014, TSLR = 1016, TR = 1001, TSHR = 1018;
@@ -422,6 +422,10 @@ const GirosOSM = (() => {
       }
     }
     for (const [s] of vueltas) if (!avisos.some(x => Math.abs(x.s - s) < 30)) avisos.push({ s, cod: TU, a: 180 });
+    // media vuelta solo si el track vuelve de verdad por donde vino: los zigzags de pocos metros
+    // de las rutas dibujadas (p. ej. en gpx.studio) no lo son
+    const vuelve = s => { for (let k = -20; k <= 20; k += 2) if (dist(track.en(s + k - VUELTA), track.en(s + k + VUELTA)) < 10) return true; return false; };
+    avisos = avisos.filter(x => x.cod !== TU || vuelve(x.s));
     return avisos.filter(x => !track.parado(x.s)).sort((p, q) => p.s - q.s);
   }
 
@@ -1272,10 +1276,14 @@ function distSeg2(c, a, b) {      // distancia al cuadrado de c al segmento ab (
   const x = a[0] + t * dx - c[0], y = a[1] + t * dy - c[1];
   return x * x + y * y;
 }
-// Dónde entra la ruta en cada trail: tramos seguidos de la ruta (cada 10 m) cuyo trail más cercano,
-// a menos de 25 m, es el mismo. Se ignoran los cruces y roces cortos.
+// Trails por los que va la ruta. Misma lógica que tools\gpx_trails.py: si cambia uno, cambiar el otro.
+// Cada 5 m se busca el trail más cercano (≤ 12 m) que vaya en la misma dirección que la ruta (los cruces
+// no cuentan). Tramos de al menos 80 m; un trail se une consigo mismo (huecos < 250 m) aunque entre medias
+// se toque un poco otro. Contrasentido: la ruta va al revés de como está grabado, y solo en sendas.
+const COLOR_DIF = { dwhite: "blanco", dgreen: "verde", dblue: "azul", dred: "rojo", dblack: "negro", dbeige: "beige", dpurple: "morado" };
+const SENDAS = new Set(["dgreen", "dblue", "dred", "dblack"]);
 function entradasEnTrails(trails, track) {
-  const U = 25, PASO = 10, CEL = 50, MIN = 60, UNIR = 150, xy = GirosOSM.xy, lat0 = track.lat0;
+  const U = 12, PASO = 5, CEL = 50, HUECO = 30, MIN_TROZO = 30, MIN = 80, UNIR = 250, xy = GirosOSM.xy, lat0 = track.lat0;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const q of track.xs) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
   x0 -= 100; x1 += 100; y0 -= 100; y1 += 100;
@@ -1296,27 +1304,54 @@ function entradasEnTrails(trails, track) {
         }
     }
   });
-  const cercano = q => {
+  // trail más cercano que va en la misma dirección que la ruta: [índice, ±1] o null
+  const cercano = (q, dx, dy) => {
     const cx = Math.floor(q[0] / CEL), cy = Math.floor(q[1] / CEL);
-    let m = -1, md = U * U;
+    let m = null, md = U * U;
     for (let a = cx - 1; a <= cx + 1; a++) for (let b = cy - 1; b <= cy + 1; b++)
-      for (const id of rej.get(clave(a, b)) || []) { const d = distSeg2(q, segs[id][0], segs[id][1]); if (d <= md) { md = d; m = segs[id][2]; } }
+      for (const id of rej.get(clave(a, b)) || []) {
+        const [p, r, it] = segs[id], vx = r[0] - p[0], vy = r[1] - p[1], l2 = vx * vx + vy * vy;
+        if (!l2) continue;
+        const d = distSeg2(q, p, r), cos = (dx * vx + dy * vy) / Math.sqrt(l2);
+        if (d <= md && Math.abs(cos) >= 0.6) { md = d; m = [it, cos > 0 ? 1 : -1]; }   // con más ángulo lo está cruzando
+      }
     return m;
   };
-  const tramos = [];
+  const tramos = [], n = track.xs.length;
   for (let s = 0; s <= track.total; s += PASO) {
-    const it = cercano(track.en(s));
-    if (it < 0) continue;
+    const k = Math.min(track.indice(s), n - 2), a = track.xs[k], b = track.xs[k + 1], L = GirosOSM.dist(a, b);
+    const r = cercano(track.en(s), (b[0] - a[0]) / L, (b[1] - a[1]) / L);
+    if (!r) continue;
     const u = tramos[tramos.length - 1];
-    if (u && u.it === it && s - u.fin <= 2 * PASO) u.fin = s; else tramos.push({ it, ini: s, fin: s });
+    if (u && u.it === r[0] && u.sen === r[1] && s - u.fin < HUECO) { u.fin = s; u.L += PASO; }
+    else tramos.push({ it: r[0], sen: r[1], ini: s, fin: s, L: PASO });
   }
-  const validos = [];
-  for (const r of tramos) {
-    if (r.fin - r.ini < Math.min(MIN, .9 * trails[r.it].largo)) continue;
-    const u = validos[validos.length - 1];
-    if (u && u.it === r.it && r.ini - u.fin <= UNIR) u.fin = r.fin; else validos.push({ ...r });
+  // fuera los roces cortos; un trail se une consigo mismo si entre medias solo se toca otro un poco
+  const largos = [], mismo = (x, y) => x.it === y.it && x.sen === y.sen;
+  for (const t of tramos) {
+    if (t.L < MIN_TROZO) continue;
+    let k = largos.length - 1;
+    while (k >= 0 && !mismo(largos[k], t) && largos[k].L < MIN) k--;
+    if (k >= 0 && mismo(largos[k], t) && t.ini - largos[k].fin < UNIR) {
+      largos[k].fin = t.fin; largos[k].L += t.L; largos.length = k + 1;
+    } else largos.push({ ...t });
   }
-  return validos.map(r => ({ s: r.ini, t: trails[r.it], metros: r.fin - r.ini }));
+  return largos.filter(r => r.L >= MIN).map(r => ({ s: r.ini, t: trails[r.it], metros: r.fin - r.ini,
+    contra: r.sen < 0 && SENDAS.has(trails[r.it].d) }));
+}
+// Nombre y descripción de cada POI, numerando los trails recorridos casi enteros
+function nombresTrails(entradas) {
+  let num = 0;
+  return entradas.map(e => {
+    const t = e.t, color = COLOR_DIF[t.d] || "sin clasificar";
+    const completo = e.metros >= .7 * t.largo || t.largo - e.metros < 50;
+    let nombre = completo ? `${++num}. ${t.n} (${color})` : `↳ ${t.n} (${color}, ${Math.round(e.metros / 10) * 10} m)`;
+    if (e.contra) nombre += " · contrasentido";
+    const km = m => fmtNum(Math.round(m / 100) / 10, 1);    // igual que en gpx_trails.py
+    const desc = `Km ${km(e.s)} · ${color} · ${km(Math.min(e.metros, t.largo))} de ${km(t.largo)} km del trail · ${t.zona}`
+      + (e.contra ? " · a contrasentido" : "");
+    return { nombre, desc };
+  });
 }
 async function anadirTrails() {
   if (!est.track) return;
@@ -1327,13 +1362,12 @@ async function anadirTrails() {
     aviso("No hay trails de Trailforks guardados en este navegador. Cárgalos en Mapa de calor (abierto desde esta misma web) y vuelve a probar.", true);
     return;
   }
-  const entradas = entradasEnTrails(trails, est.track), lat0 = est.track.lat0, nuevos = [];
-  for (const e of entradas) {
-    const [lat, lon] = est.track.latlon(e.s), nombre = `Trail: ${e.t.n}`, q = GirosOSM.xy(lat, lon, lat0);
-    if (est.pois.some(p => p.nombre === nombre && GirosOSM.dist(GirosOSM.xy(p.lat, p.lon, lat0), q) < 50)) continue;
-    const desc = `Km ${fmtNum(e.s / 1000, 1)} de la ruta. ${NOMBRES_DIF[e.t.d] || "Sin clasificar"} · ${fmtNum(e.t.largo / 1000, 1)} km de trail · ${e.t.zona}`;
+  const entradas = entradasEnTrails(trails, est.track), lat0 = est.track.lat0, nuevos = [], textos = nombresTrails(entradas);
+  entradas.forEach((e, i) => {
+    const [lat, lon] = est.track.latlon(e.s), { nombre, desc } = textos[i], q = GirosOSM.xy(lat, lon, lat0);
+    if (est.pois.some(p => p.nombre === nombre && GirosOSM.dist(GirosOSM.xy(p.lat, p.lon, lat0), q) < 50)) return;
     nuevos.push({ id: sigId++, lat, lon, ele: est.track.ele(e.s) || "", nombre, desc, raw: null, editado: true });
-  }
+  });
   if (!nuevos.length) { aviso(entradas.length ? "Los POIs de los trails ya estaban añadidos." : "La ruta no pasa por ningún trail guardado.", !entradas.length); return; }
   guardarEstado();
   est.pois.push(...nuevos);
