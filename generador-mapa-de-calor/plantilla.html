@@ -86,6 +86,10 @@ input[type=color] { width: 40px; height: 28px; padding: 1px; background: var(--p
 
 /* Ruta nueva */
 #resumenNueva { margin-top: 8px; }
+#resumenNueva[data-modo="trails"] .solo-nuevo, #resumenNueva:not([data-modo="trails"]) .solo-trails { display: none; }
+#tramosTrails { list-style: none; padding: 0; margin: 8px 0 0; max-height: 220px; overflow-y: auto; }
+#tramosTrails button { width: 100%; padding: 3px 6px; margin-bottom: 3px; text-align: left; font-variant-numeric: tabular-nums; }
+#tramosTrails i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #333; margin-right: 5px; vertical-align: -1px; }
 #cifra { font-size: 20px; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .leyenda { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
 .leyenda span { display: inline-flex; align-items: center; gap: 5px; }
@@ -214,17 +218,25 @@ main { grid-area: mapa; position: relative; min-height: 0; min-width: 0; isolati
       <div id="avisoNueva" class="aviso" role="status" hidden></div>
       <div id="resumenNueva" hidden>
         <div id="nombreNueva" class="suave"></div>
-        <div id="cifra"></div>
-        <div class="leyenda">
+        <label class="etiqueta" for="modoNueva" style="margin-top: 6px"><span>Colorear la ruta por</span></label>
+        <select id="modoNueva" style="width: 100%; margin-top: 4px">
+          <option value="nuevo">Ya recorrido / nuevo</option>
+          <option value="trails">Trails de Trailforks</option>
+        </select>
+        <div id="cifra" style="margin-top: 6px"></div>
+        <div class="leyenda solo-nuevo">
           <span><i style="background: var(--recorrido)"></i>Ya recorrido <b id="kmRecorridos"></b></span>
           <span><i style="background: var(--nuevo)"></i>Nuevo</span>
         </div>
-        <label class="etiqueta" for="umbral"><span>Recorrido si está a menos de</span><span id="umbralVal"></span></label>
-        <input id="umbral" class="simple" type="range" min="5" max="100" step="1" value="25">
-        <label class="etiqueta" for="minimo"><span>Ignorar trozos nuevos de menos de</span><span id="minimoVal"></span></label>
-        <input id="minimo" class="simple" type="range" min="0" max="500" step="10" value="100">
-        <label class="casilla"><input id="soloVisibles" type="checkbox">Comparar solo con las rutas filtradas</label>
-        <ul id="tramosNuevos"></ul>
+        <div class="leyenda solo-trails" id="leyendaTrailsNueva"></div>
+        <p class="nota solo-trails">Cuenta un trail si la ruta va a menos de 12 m y en su misma dirección (los cruces no cuentan), durante al menos 80 m. Discontinuo: senda a contrasentido. Toca un tramo para ver su trail.</p>
+        <label class="etiqueta solo-nuevo" for="umbral"><span>Recorrido si está a menos de</span><span id="umbralVal"></span></label>
+        <input id="umbral" class="simple solo-nuevo" type="range" min="5" max="100" step="1" value="25">
+        <label class="etiqueta solo-nuevo" for="minimo"><span>Ignorar trozos nuevos de menos de</span><span id="minimoVal"></span></label>
+        <input id="minimo" class="simple solo-nuevo" type="range" min="0" max="500" step="10" value="100">
+        <label class="casilla solo-nuevo"><input id="soloVisibles" type="checkbox">Comparar solo con las rutas filtradas</label>
+        <ul id="tramosNuevos" class="solo-nuevo"></ul>
+        <ul id="tramosTrails" class="solo-trails"></ul>
         <details id="trailsNueva" class="plegable" open hidden>
           <summary><b>Trails de Trailforks</b><span id="trailsNuevaRes"></span></summary>
           <ul id="listaTrailsNueva"></ul>
@@ -1105,11 +1117,16 @@ function clasificarActual() {
     capaNueva.addLayer(L.polyline(pts, { pane: "encima", color: "#111", weight: 7, opacity: .85, interactive: false }));
     capaNueva.addLayer(L.polyline(pts, { pane: "encima", color, weight: 4, opacity: 1, interactive: false }));
   };
-  const css = getComputedStyle(document.documentElement);
-  const cRec = css.getPropertyValue("--recorrido").trim(), cNue = css.getPropertyValue("--nuevo").trim();
-  for (const p of trozos.filter(p => !p.nuevo)) dibujar(p.pts, cRec);
-  for (const p of trozos.filter(p => p.nuevo)) dibujar(p.pts, cNue);
-  $("cifra").textContent = `${km(nuevos / 1000)} km nuevos de ${km(total / 1000)} km`;
+  const modo = $("modoNueva").value;
+  $("resumenNueva").dataset.modo = modo;
+  if (modo === "trails") dibujarPorTrails(total);
+  else {
+    const css = getComputedStyle(document.documentElement);
+    const cRec = css.getPropertyValue("--recorrido").trim(), cNue = css.getPropertyValue("--nuevo").trim();
+    for (const p of trozos.filter(p => !p.nuevo)) dibujar(p.pts, cRec);
+    for (const p of trozos.filter(p => p.nuevo)) dibujar(p.pts, cNue);
+    $("cifra").textContent = `${km(nuevos / 1000)} km nuevos de ${km(total / 1000)} km`;
+  }
   $("kmRecorridos").textContent = `${km((total - nuevos) / 1000)} km`;
   const lista = trozos.filter(p => p.nuevo).map(p => {
     const b = el("button", { textContent: `km ${km(p.desde / 1000)} → ${km(p.hasta / 1000)} (${num(p.metros / 1000, 1)} km)`, title: "Ver este tramo en el mapa" });
@@ -1459,7 +1476,12 @@ function pintarPanelTrails() {
   });
   $("difsTrails").replaceChildren(...difs);
 }
-function refrescarTrails() { dibujarTrails(); pintarTrailsNueva(); pintarListaTrails(); pintarNombres(); }
+function refrescarTrails() {
+  dibujarTrails();
+  // En el modo «trails» la ruta nueva depende de los trails cargados y visibles
+  if (actual && $("modoNueva").value === "trails") clasificarActual(); else pintarTrailsNueva();
+  pintarListaTrails(); pintarNombres();
+}
 function ponerDificultades(ocultas) {
   difOcultas.clear();
   for (const d of ocultas) difOcultas.add(d);
@@ -1632,6 +1654,157 @@ function pintarTrailsNueva() {
     ? capas.map(({ t, km: k }) => filaTrail(t, botonTrail(t, `km ${num(k, 1)} · ${nombreZona[t.zona]}`, "Pulsa para verlo en el mapa")))
     : [el("li", { className: "suave", textContent: "No pasa por ninguna indicación ni capa cargada." })]));
 }
+
+// ---------- Ruta nueva coloreada por los trails de Trailforks que recorre ----------
+// Misma lógica que tools\gpx_trails.py y el botón «+ Trails» de Giros OruxMaps: si cambia uno, cambiar los otros.
+// Cada 5 m se busca el trail más cercano (≤ 12 m) que vaya en la misma dirección que la ruta (los cruces
+// no cuentan). Tramos de al menos 80 m; un trail se une consigo mismo (huecos < 250 m) aunque entre medias
+// se toque un poco otro. Contrasentido: la ruta va al revés de como está grabado, y solo en sendas.
+const SENDAS_TF = new Set(["dgreen", "dblue", "dred", "dblack"]);
+const COLOR_TF = { dwhite: "blanco", dgreen: "verde", dblue: "azul", dred: "rojo", dblack: "negro", dbeige: "beige", dpurple: "morado" };
+function entradasEnTrails(trails, tramos) {
+  const U = 12, PASO = 5, CEL = 50, HUECO = 30, MIN_TROZO = 30, MIN = 80, UNIR = 250;
+  const f = Math.PI / 180, kx = Math.cos(tramos[0].lat[0] * f) * 6371008.8 * f, ky = 6371008.8 * f;
+  const xy = (la, lo) => [lo * kx, la * ky];
+  const pistas = tramos.map(t => ({ p: t.lat.map((la, k) => xy(la, t.lon[k])), s: t.s }));
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const { p } of pistas) for (const q of p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+  x0 -= 100; x1 += 100; y0 -= 100; y1 += 100;
+  const segs = [], rej = new Map(), clave = (a, b) => a + "," + b, largos = trails.map(() => 0);
+  trails.forEach((t, it) => {
+    const lineas = t.tramos.map(tr => tr.lat.map((la, k) => xy(la, tr.lon[k])));
+    if (!lineas.some(l => l.some(q => q[0] > x0 && q[0] < x1 && q[1] > y0 && q[1] < y1))) return;
+    for (const l of lineas) for (let k = 0; k + 1 < l.length; k++) {
+      const a = l[k], b = l[k + 1], id = segs.length;
+      largos[it] += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      segs.push([a, b, it]);
+      for (let cx = Math.floor(Math.min(a[0], b[0]) / CEL); cx <= Math.floor(Math.max(a[0], b[0]) / CEL); cx++)
+        for (let cy = Math.floor(Math.min(a[1], b[1]) / CEL); cy <= Math.floor(Math.max(a[1], b[1]) / CEL); cy++) {
+          const k2 = clave(cx, cy);
+          if (!rej.has(k2)) rej.set(k2, []);
+          rej.get(k2).push(id);
+        }
+    }
+  });
+  // trail más cercano que va en la misma dirección que la ruta: [índice, ±1] o null
+  const cercano = (q, dx, dy) => {
+    const cx = Math.floor(q[0] / CEL), cy = Math.floor(q[1] / CEL);
+    let m = null, md = U * U;
+    for (let a = cx - 1; a <= cx + 1; a++) for (let b = cy - 1; b <= cy + 1; b++)
+      for (const id of rej.get(clave(a, b)) || []) {
+        const [p, r, it] = segs[id], vx = r[0] - p[0], vy = r[1] - p[1], l2 = vx * vx + vy * vy;
+        if (!l2) continue;
+        const u = Math.max(0, Math.min(1, ((q[0] - p[0]) * vx + (q[1] - p[1]) * vy) / l2));
+        const ex = p[0] + u * vx - q[0], ey = p[1] + u * vy - q[1], d = ex * ex + ey * ey, cos = (dx * vx + dy * vy) / Math.sqrt(l2);
+        if (d <= md && Math.abs(cos) >= 0.6) { md = d; m = [it, cos > 0 ? 1 : -1]; }   // con más ángulo lo está cruzando
+      }
+    return m;
+  };
+  const tramosT = [];
+  let base = 0;
+  for (const { p, s } of pistas) {
+    const n = p.length, total = s[n - 1];
+    for (let d = 0; n > 1 && d <= total; d += PASO) {
+      const k = Math.min(Math.max(indiceEn(s, d) - 1, 0), n - 2), a = p[k], b = p[k + 1], L = s[k + 1] - s[k];
+      if (!L) continue;
+      const u = (d - s[k]) / L, q = [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])];
+      const r = cercano(q, (b[0] - a[0]) / L, (b[1] - a[1]) / L), g = base + d;
+      if (!r) continue;
+      const w = tramosT[tramosT.length - 1];
+      if (w && w.it === r[0] && w.sen === r[1] && g - w.fin < HUECO) { w.fin = g; w.L += PASO; }
+      else tramosT.push({ it: r[0], sen: r[1], ini: g, fin: g, L: PASO });
+    }
+    base += total;
+  }
+  // fuera los roces cortos; un trail se une consigo mismo si entre medias solo se toca otro un poco
+  const res = [], mismo = (x, y) => x.it === y.it && x.sen === y.sen;
+  for (const t of tramosT) {
+    if (t.L < MIN_TROZO) continue;
+    let k = res.length - 1;
+    while (k >= 0 && !mismo(res[k], t) && res[k].L < MIN) k--;
+    if (k >= 0 && mismo(res[k], t) && t.ini - res[k].fin < UNIR) {
+      res[k].fin = t.fin; res[k].L += t.L; res.length = k + 1;
+    } else res.push({ ...t });
+  }
+  return res.filter(r => r.L >= MIN).map(r => ({ s: r.ini, metros: r.fin - r.ini, t: trails[r.it], largo: largos[r.it],
+    contra: r.sen < 0 && SENDAS_TF.has(trails[r.it].d) }));
+}
+// Líneas de la ruta nueva entre dos distancias desde el inicio (puede cruzar varios tramos del GPX)
+function lineasEntre(s1, s2) {
+  const lineas = [];
+  let base = 0;
+  for (const t of actual.tramos) {
+    const n = t.s.length, total = t.s[n - 1], a = Math.max(s1 - base, 0), b = Math.min(s2 - base, total);
+    if (b > a) {
+      const en = v => {
+        const k = Math.min(Math.max(indiceEn(t.s, v) - 1, 0), n - 2), L = t.s[k + 1] - t.s[k], u = L ? (v - t.s[k]) / L : 0;
+        return [t.lat[k] + u * (t.lat[k + 1] - t.lat[k]), t.lon[k] + u * (t.lon[k + 1] - t.lon[k])];
+      };
+      const l = [en(a)];
+      for (let k = 0; k < n; k++) if (t.s[k] > a && t.s[k] < b) l.push([t.lat[k], t.lon[k]]);
+      l.push(en(b));
+      lineas.push(l);
+    }
+    base += total;
+  }
+  return lineas;
+}
+const colorTf = t => t.c || DIFICULTADES[t.d].color;
+function dibujarPorTrails(total) {
+  const lista = TRAILS.filter(t => t.tf && !t.p && trailVisible(t));
+  const ents = lista.length ? entradasEnTrails(lista, actual.tramos) : [];
+  const nombreZona = Object.fromEntries(ZONAS.map(z => [z.zona, z.nombre]));
+  const linea = (pts, opciones) => capaNueva.addLayer(L.polyline(pts, { pane: "encima", interactive: false, ...opciones }));
+  // Lo que no va por ningún trail, en gris y más fino
+  let desde = 0, enTrails = 0;
+  for (const e of [...ents, { s: total, metros: 0 }]) {
+    if (e.s - desde > 1) for (const l of lineasEntre(desde, e.s)) {
+      linea(l, { color: "#111", weight: 8, opacity: 1 });
+      linea(l, { color: "#9e9e9e", weight: 4, opacity: 1 });
+    }
+    desde = Math.max(desde, e.s + e.metros);
+  }
+  const metrosPorColor = new Map();
+  for (const e of ents) {
+    enTrails += e.metros;
+    const color = colorTf(e.t), oscuro = e.t.d === "dblack";
+    metrosPorColor.set(e.t.d, (metrosPorColor.get(e.t.d) || 0) + e.metros);
+    const texto = `km ${km(e.s / 1000)} → ${km((e.s + e.metros) / 1000)} · ${num(e.metros)} m de ${km(e.largo / 1000)} km del trail`;
+    for (const l of lineasEntre(e.s, e.s + e.metros)) {
+      // Más gruesa que los trails de la capa, con borde marcado, para que no se confunda con ellos
+      linea(l, { color: oscuro ? "#ffffff" : "#111", weight: 11, opacity: 1 });
+      const trazo = L.polyline(l, { pane: "encima", color, weight: 6, opacity: 1, dashArray: e.contra ? "9 7" : null,
+        interactive: true, bubblingMouseEvents: false });
+      trazo.on("click", ev => L.popup({ maxWidth: Math.min(320, map.getSize().x - 50) }).setLatLng(ev.latlng).setContent(el("div", { className: "pasos" },
+        el("h3", { textContent: e.t.n }),
+        el("div", { textContent: `${DIFICULTADES[e.t.d].nombre} (${COLOR_TF[e.t.d] || "sin clasificar"}) · ${nombreZona[e.t.zona] || ""}` }),
+        el("div", { className: "suave", textContent: texto + (e.contra ? " · a contrasentido" : "") }))).openOn(map));
+      capaNueva.addLayer(trazo);
+    }
+  }
+  $("cifra").textContent = lista.length ? `${km(enTrails / 1000)} km por trails de ${km(total / 1000)} km` : `${km(total / 1000)} km`;
+  // Leyenda: km por color, en el orden de las dificultades
+  const piezas = Object.keys(DIFICULTADES).filter(d => metrosPorColor.has(d)).map(d => {
+    const i = el("i"); i.style.background = DIFICULTADES[d].color;
+    return el("span", {}, i, `${COLOR_TF[d] || "sin clasificar"} ${km(metrosPorColor.get(d) / 1000)} km`);
+  });
+  if (lista.length) {
+    const i = el("i"); i.style.background = "#9e9e9e";
+    piezas.push(el("span", {}, i, `sin trail ${km((total - enTrails) / 1000)} km`));
+  }
+  $("leyendaTrailsNueva").replaceChildren(...(lista.length ? piezas
+    : [el("span", { className: "suave", textContent: "No hay trails de Trailforks cargados y visibles en este navegador: cárgalos en «Trails y capas»." })]));
+  // Lista de tramos en el orden de la ruta
+  $("tramosTrails").replaceChildren(...ents.map(e => {
+    const i = el("i"); i.style.background = colorTf(e.t);
+    const b = el("button", { title: "Ver este tramo en el mapa" }, i,
+      `km ${km(e.s / 1000)} · ${e.t.n} (${COLOR_TF[e.t.d] || "sin clasificar"}, ${num(e.metros)} m)${e.contra ? " · contrasentido" : ""}`);
+    b.addEventListener("click", () => map.fitBounds(L.latLngBounds(lineasEntre(e.s, e.s + e.metros).flat()), { padding: [60, 60], maxZoom: 17 }));
+    return el("li", {}, b);
+  }));
+}
+$("modoNueva").value = prefs.leer().modoNueva === "trails" ? "trails" : "nuevo";
+$("modoNueva").addEventListener("change", () => { prefs.guardar({ modoNueva: $("modoNueva").value }); clasificarActual(); });
 
 // ---------- Lista de todos los trails, con buscador ----------
 let condTrails = [];
