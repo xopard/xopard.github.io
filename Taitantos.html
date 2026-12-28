@@ -70,7 +70,13 @@ main>.table:first-child{margin-top:18px}
 .felt{background:#1f6b45;border-color:#15492f;color:#fff;border-radius:34px;min-height:140px;font-size:18px;display:grid;justify-items:center;align-content:center;gap:6px;padding:6px}
 .felt svg{width:52px;height:52px;fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.cw svg{transform:scaleX(-1)}
 .bench{border:2px dashed var(--line);border-radius:12px;padding:8px 10px 10px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px}.bench p{width:100%;margin:0}.bench .seat{min-height:56px;padding-inline:14px;max-width:100%}
-#panel{margin:0 0 14px;scroll-margin:12px 0 116px}#panel p{margin:0 0 8px}#panel .two{margin-top:12px}
+/* Editar a alguien: arriba del todo, porque el teclado del móvil ocupa la mitad de abajo */
+.shade{position:fixed;inset:0;background:#000a;z-index:7}
+.sheet{position:fixed;inset:0 0 auto;max-width:640px;max-height:100%;margin:auto;overflow:auto;z-index:8;background:var(--bg);border-bottom:4px solid var(--gold);border-radius:0 0 16px 16px;padding:8px 16px 14px}
+.sheet p{margin:0 0 4px}.sheet .row{margin-bottom:8px}.sheet .row button{width:auto;min-height:60px;font-size:22px;padding:0 16px}
+.sheet .row label{flex:1;line-height:1.15}.sheet .row #join{flex:none;width:110px;text-align:center}.sheet .two{gap:8px}
+.moving{position:sticky;top:0;z-index:6;background:var(--field);border-radius:12px;padding:12px;margin:12px 0}.moving p{margin:0}
+@media (max-height:600px){#app:has(input:focus,textarea:focus) footer{position:static}}
 [data-seat]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 [data-card]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}[data-card] input{user-select:text;-webkit-user-select:text}
 .drag{position:relative;z-index:5;box-shadow:0 0 0 4px var(--red),0 10px 24px #0006;border-radius:12px;cursor:grabbing}
@@ -82,6 +88,7 @@ main>.table:first-child{margin-top:18px}
 .deal b{font-size:24px;overflow-wrap:anywhere}.deal u{color:var(--red);flex:none}
 header h1{overflow-wrap:anywhere;font-size:28px}
 .p.drag{background:var(--field)}
+.about{margin-top:34px;border-top:1px solid var(--line);padding-top:4px}.about p{font-size:18px;color:var(--soft)}.about #fresh:empty{display:none}.about #fresh{color:var(--ink);font-weight:500}
 .hint{font-size:18px;color:var(--soft)}
 .near .bar i{background:var(--btn)}.near small,.back small,.out small{color:var(--red);font-weight:700}
 .out .name>span{text-decoration:line-through}.out .tot,.rest .tot,.rest .name{color:var(--soft)}
@@ -125,6 +132,7 @@ dialog::backdrop{background:#000a}dialog p{margin:0 0 18px;font-size:24px}
 <dialog id="ask"><p id="askText"></p><div class="two"><button id="askNo">No</button><button id="askYes" class="main" style="min-height:56px;font-size:20px"></button></div></dialog>
 <script>
 {
+const APP = { v: '004', date: '28-12-2026' };   // la leen también crear-apk.ps1 y «Comprobar si hay una nueva», en la página publicada
 /* Reglas al llegar al límite:
    're'  quien lo SUPERA vuelve con el total más alto de los que no se han pasado en esa ronda;
          gana quien sea el único que no se pasa.
@@ -270,16 +278,16 @@ function tableView() {
   const units = h.players.filter(p => !p.gone), rest = units.filter(p => p.paused), at = places(on.length, h.cw);
   const cur = open && seatAt(open), who = size > 1 ? ' ' + UNIT[size].toLowerCase() : '';
   const chip = (x, more) => `<button class="seat ${size > 1 ? 'team t' + x.id % 6 : ''} ${open === key(x) ? 'on' : ''} ${out[x.id] ? 'lost' : ''}" data-seat="${key(x)}" data-do="seat" data-v="${key(x)}" ${more}>`;
-  return `<div class="table">${on.map((x, i) => `${chip(x, `style="grid-area:${at.list[i].join('/')}"`)}<span class="${written(x).trim() ? '' : 'blank'}">${esc(label(x))}</span>${turn && key(turn) === key(x) ? '<b>Reparte</b>' : ''}</button>`).join('')}
+  return `${cur && moving ? `<div class="moving"><p>Toca a la persona con quien cambia de sitio <b>${esc(label(cur))}</b>.</p><button class="wide" data-do="stay">Cancelar</button></div>` : ''}<div class="table">${on.map((x, i) => `${chip(x, `style="grid-area:${at.list[i].join('/')}"`)}<span class="${written(x).trim() ? '' : 'blank'}">${esc(label(x))}</span>${turn && key(turn) === key(x) ? '<b>Reparte</b>' : ''}</button>`).join('')}
     <button class="felt ${h.cw ? 'cw' : ''}" data-do="flip" style="grid-area:2/2/span ${at.rows}"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 50a20 20 0 000-40M39 2l-9 8 9 9"/></svg>Turno a la ${h.cw ? 'izquierda' : 'derecha'}</button></div>
   ${rest.length ? `<div class="bench" data-rest><p>Descansan</p>${rest.map(p => `${chip({ id: p.id, seat: 0 }, 'data-out')}<span>${esc(nm(p))}</span></button>`).join('')}</div>` : ''}
-  ${!cur ? '<p class="hint">Toca una silla para poner el nombre, pausar o quitar. Para cambiar de sitio, mantenla pulsada y arrástrala a otra.</p>' : moving ? `<div class="more" id="panel"><p>Toca a la persona con quien cambia de sitio <b>${esc(label(cur))}</b>.</p><button class="wide" data-do="stay">Cancelar</button></div>`
-    : `<div class="more" id="panel"><p><label for="name">Nombre${size > 1 ? ` (${UNIT[size].toLowerCase()} ${cur.id})` : ''}</label></p>
-    ${cur.p.paused && size > 1 ? `<p><b>${esc(nm(cur.p))}</b></p>` : `<input id="name" data-name="${key(cur)}" value="${esc(written(cur))}" placeholder="${esc(label(cur))}" maxlength="${size > 1 ? 16 : 24}" autocomplete="off" autocapitalize="words" enterkeyhint="next">`}
-    ${m && m.rounds.length && !played(m, cur.id) ? `<div class="row"><label for="join">Entra con estos puntos</label><input id="join" data-join="${cur.id}" inputmode="numeric" maxlength="5" value="${cur.p.join}"></div>` : ''}
+  <p class="hint">Toca una silla para poner el nombre, pausar o quitar. Para cambiar de sitio, mantenla pulsada y arrástrala a otra.</p>
+  ${!cur || moving ? '' : `<div class="shade" data-do="done"></div><div class="sheet" id="panel" role="dialog" aria-label="Cambiar ${esc(label(cur))}">
+    ${cur.p.paused && size > 1 ? `<div class="row"><b style="flex:1">${esc(nm(cur.p))}</b>` : `<p><label for="name">Nombre${size > 1 ? ` (${UNIT[size].toLowerCase()} ${cur.id})` : ''}</label></p>
+    <div class="row"><input id="name" data-name="${key(cur)}" value="${esc(written(cur))}" placeholder="${esc(label(cur))}" maxlength="${size > 1 ? 16 : 24}" autocomplete="off" autocapitalize="words" enterkeyhint="next">`}<button class="main" data-do="done">Hecho</button></div>
+    ${m && m.rounds.length && !played(m, cur.id) ? `<div class="row"><label for="join">Entra con estos puntos</label><input id="join" data-join="${cur.id}" inputmode="numeric" maxlength="5" enterkeyhint="done" value="${cur.p.join}"></div>` : ''}
     <div class="two">${cur.p.paused ? '' : `<button data-do="deals">Reparte ahora</button><button data-do="change">Cambiar de sitio</button>`}
-    <button data-do="pause" data-v="${cur.id}">${cur.p.paused ? 'Vuelve a jugar' : 'Pausar' + who}</button><button data-do="del" data-v="${cur.id}" ${units.length > 2 ? '' : 'disabled'}>Quitar${who}</button></div>
-    <button class="wide" data-do="done">Hecho</button></div>`}
+    <button data-do="pause" data-v="${cur.id}">${cur.p.paused ? 'Vuelve a jugar' : 'Pausar' + who}</button><button data-do="del" data-v="${cur.id}" ${units.length > 2 ? '' : 'disabled'}>Quitar${who}</button></div></div>`}
   <button class="wide" style="margin-top:0" data-do="add" ${units.length >= Math.floor(MAX / size) ? 'disabled' : ''}>Añadir ${UNIT[size].toLowerCase()}</button>`;
 }
 
@@ -316,6 +324,8 @@ function dropSeat(from, to) {
   if ((h.size || 1) === 1) { list.splice(list.indexOf(a.p), 1); list.splice(list.indexOf(b.p), 0, a.p); }
 }
 
+const about = () => `<div class="about"><p>Versión ${APP.v} · ${APP.date}</p><p id="fresh" role="status"></p><button class="wide" style="margin-top:0" data-do="check">Comprobar si hay una nueva</button></div>`;
+
 const views = {
   setup() {
     const s = S.setup, o = options(), g = GAMES[s.game], step = g.step || 10;
@@ -331,6 +341,7 @@ const views = {
     ${FREE.includes(o.rule) ? '' : `<div class="row"><button data-do="lim" data-v="-${step}" aria-label="Bajar ${step}">−</button><input id="limit" inputmode="numeric" value="${o.limit}" maxlength="5" aria-label="Límite"><button data-do="lim" data-v="${step}" aria-label="Subir ${step}">+</button></div>`}
     ${g.rules.length === 1 ? `<p>${RULES[g.rules[0]]}.</p>` : `<div class="two">${g.rules.map(r => `<button data-do="rule" data-v="${r}" aria-pressed="${o.rule === r}">${g.count && r === 'free' ? 'Sin tope' : RULES[r]}</button>`).join('')}</div>`}
     <h2>¿Tenéis una partida guardada?</h2><button class="wide" style="margin-top:0" data-do="io">Cargar partida</button>
+    ${about()}
     </main><footer><button class="main" data-do="start" ${s.players.filter(p => !p.paused).length < 2 ? 'disabled' : ''}>Empezar</button></footer>`;
   },
   board() {
@@ -398,6 +409,7 @@ const views = {
     <h2>Cargar otra partida</h2><button class="wide" style="margin-top:0" data-do="pick">Elegir un archivo</button>
     <p><label for="paste">O pega aquí el texto copiado:</label></p><textarea id="paste" autocomplete="off" spellcheck="false"></textarea>
     <button class="wide" data-do="paste">Cargar el texto</button>
+    ${about()}
     </main><footer><button class="main" data-do="${m ? 'board' : 'home'}">Volver</button></footer>`;
   },
   entry() {
@@ -720,6 +732,15 @@ const actions = {
   copyLink() { copyText(linkOf(S.share), ok => toast(ok ? 'Enlace copiado' : 'Este navegador no deja copiar')); },
   me(v) { me = me === v ? '' : v; try { localStorage.setItem('taitantos-yo', JSON.stringify({ code: VER, me })); } catch (e) {} },
   reload() { location.reload(); },
+  check() {                                  // compara con la página publicada; solo se conecta al pulsarlo
+    const say = t => { const p = $('fresh'); if (p) p.textContent = t; }; say('Comprobando…');
+    const stop = new AbortController(), slow = setTimeout(() => stop.abort(), 12000);
+    fetch(PAGE + '?t=' + Date.now(), { cache: 'no-store', signal: stop.signal }).then(r => r.ok ? r.text() : Promise.reject()).then(t => {
+      const v = /const APP = \{ v: '(\d{3})'/.exec(t)?.[1] || '000';   // las anteriores a la 004 no llevaban número
+      say(v === APP.v ? 'Estás al día.' : v > APP.v ? `Hay una más nueva: la ${v}. Tú tienes la ${APP.v}.` : `Tienes la ${APP.v}, más nueva que la publicada.`);
+    }).catch(() => say('No se ha podido comprobar. Mira si tienes internet.')).finally(() => clearTimeout(slow));
+    return 'done';
+  },
   copy() {
     copyText(pack(), ok => { msg = ok ? 'Copiado. Pégalo en una nota o en un mensaje para conservarlo.' : 'Este navegador no deja copiar. Usa «Guardar en un archivo».'; if (S.screen === 'io') render(true); });
   },
@@ -734,8 +755,8 @@ app.addEventListener('click', e => {
   const top = actions[act](v); did ||= WHAT[act] || '';
   if (top === 'done') return;                // la acción ya ha pintado la pantalla
   render(top);
-  if (act === 'seat' || act === 'add' || act === 'change') $('panel')?.scrollIntoView({ block: 'nearest' });
-  if (typing) { typing = false; $('name')?.focus(); }
+  if (act === 'change') app.querySelector('.moving').scrollIntoView({ block: 'nearest' });
+  if (typing) { typing = false; $('name')?.focus({ preventScroll: true }); }
   else [...app.querySelectorAll(`[data-do="${act}"]`)].find(x => x.dataset.v === v)?.focus({ preventScroll: true });
 });
 app.addEventListener('input', e => {
@@ -817,12 +838,13 @@ addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && !e.target.closest?.('input,textarea') && /board|players|setup/.test(S.screen)) {
     e.preventDefault(); track('cambiar un nombre'); actions[/y/i.test(e.key) || e.shiftKey ? 'redo' : 'undo'](); render(true); return;
   }
+  if (open && (e.key === 'Escape' || e.key === 'Enter' && e.target.dataset?.join)) { e.preventDefault(); track('cambiar un nombre'); open = null; moving = false; render(); return; }
   if (e.key === 'Enter' && e.target.dataset?.name) {
-    e.preventDefault();
+    e.preventDefault(); if ($('join')) { $('join').focus({ preventScroll: true }); $('join').select(); return; }   // quien llega tarde: después del nombre, sus puntos
     const on = around(holder()), i = on.findIndex(x => key(x) === e.target.dataset.name);   // a la siguiente silla sin nombre
     const next = [...on.slice(i + 1), ...on.slice(0, i)].find(x => !written(x).trim());
     track('cambiar un nombre'); open = next ? key(next) : null; render();
-    if (next) { $('panel').scrollIntoView({ block: 'nearest' }); $('name').focus(); }
+    if (next) $('name').focus({ preventScroll: true });
   } else if (S.screen === 'entry' && !e.ctrlKey && !e.metaKey) {   // teclado físico en ordenador
     const k = /^\d$/.test(e.key) ? e.key : { Backspace: 'back', '-': 'sign' }[e.key];
     if (k) { e.preventDefault(); actions.key(k); render(); }
