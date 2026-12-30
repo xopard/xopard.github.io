@@ -50,6 +50,8 @@ textarea{height:96px;padding:10px 14px;font-size:18px}
 .more{background:var(--field);border-radius:12px;padding:12px;margin:-2px 0 16px}
 .more .row{margin:12px 0 0}.more .row input{flex:none;width:110px;text-align:center}
 #limit{text-align:center;font-size:32px;font-weight:700}
+.ic{width:30px;height:30px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+button:has(>.ic){display:flex;align-items:center;justify-content:center;gap:12px}.two>button:has(>.ic){flex-direction:column;gap:5px}.two .ic{width:34px;height:34px}
 .wide{width:100%;margin-top:12px}
 .p{padding:14px 0 16px;border-bottom:1px solid var(--line)}
 .p>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -88,6 +90,14 @@ main>.table:first-child{margin-top:18px}
 .deal b{font-size:24px;overflow-wrap:anywhere}.deal u{color:var(--red);flex:none}
 header h1{overflow-wrap:anywhere;font-size:28px}
 .p.drag{background:var(--field)}
+.clock{text-align:center}.clock .now{font-size:40px;font-weight:700;line-height:1.1;overflow-wrap:anywhere;margin:16px 0 0}.clock .now small{display:block;font-size:20px;font-weight:400;color:var(--soft)}
+#time{font-size:min(36vw,190px);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}.hurry #time{color:var(--red)}
+#over:empty{display:none}#over{font-size:30px;font-weight:700;color:var(--red);margin:0 0 6px}
+#time.long{font-size:min(27vw,170px)}
+.exact{flex:1;display:grid;grid-template-columns:1fr auto 1fr;gap:2px 6px;align-items:center;text-align:center;font-size:32px;font-weight:700}.exact input{min-width:0;padding:0 4px;text-align:center;font-size:32px;font-weight:700}.exact small{font-size:16px;font-weight:400;color:var(--soft)}.row:has(.exact){align-items:flex-start}
+main>:is(.fold,.half,.round,.msg):first-child{margin-top:16px}
+.fold{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--field);margin-bottom:10px}.fold span{flex:1;min-width:0}.fold b{display:block;font-size:22px}.fold small{display:block;font-size:17px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fold svg{flex:none;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.fold .ic{width:30px;height:30px;stroke-width:2.2}.fold[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.half{background:var(--field);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;align-items:center;gap:12px}.half p{flex:1;margin:0;overflow-wrap:anywhere}.half b{display:block;font-size:24px}
 .about{margin-top:34px;border-top:1px solid var(--line);padding-top:4px}.about p{font-size:18px;color:var(--soft)}.about #fresh:empty{display:none}.about #fresh{color:var(--ink);font-weight:500}
 .hint{font-size:18px;color:var(--soft)}
 .near .bar i{background:var(--btn)}.near small,.back small,.out small{color:var(--red);font-weight:700}
@@ -102,6 +112,7 @@ header h1{overflow-wrap:anywhere;font-size:28px}
 .cells{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px}
 .round{display:block;width:100%;margin-bottom:12px;padding:10px;text-align:left;font-weight:400}
 .round>span:first-child{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}
+.past{line-height:1.25}.past>span:first-child{margin-bottom:2px;gap:10px}.past b{font-size:24px;overflow-wrap:anywhere}.past span{display:block;overflow-wrap:anywhere}.past small{font-size:17px;font-weight:400;color:var(--soft)}.past>span:first-child small{flex:none;align-self:center}
 .round u{color:var(--red);font-weight:500}
 .cell{text-align:center;font-size:17px;line-height:1.2}
 .cell span,.chips span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -132,7 +143,7 @@ dialog::backdrop{background:#000a}dialog p{margin:0 0 18px;font-size:24px}
 <dialog id="ask"><p id="askText"></p><div class="two"><button id="askNo">No</button><button id="askYes" class="main" style="min-height:56px;font-size:20px"></button></div></dialog>
 <script>
 {
-const APP = { v: '004', date: '28-12-2026' };   // la leen también crear-apk.ps1 y «Comprobar si hay una nueva», en la página publicada
+const APP = { v: '013', date: '30-12-2026' };   // la leen también crear-apk.ps1 y «Comprobar si hay una nueva», en la página publicada
 /* Reglas al llegar al límite:
    're'  quien lo SUPERA vuelve con el total más alto de los que no se han pasado en esa ronda;
          gana quien sea el único que no se pasa.
@@ -160,6 +171,7 @@ const KEY = 'marcador-v1', MAX = 12;
 const $ = id => document.getElementById(id), app = $('app'), ask = $('ask');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const num = v => parseInt(v, 10) || 0;
+const MAXTIME = 99 * 60 + 59;              // el cronómetro, en segundos
 const show = n => String(n).replace('-', '−');
 /* Un "jugador" es quien puntúa: una persona, o un equipo con members: ['Ana', 'Luis'] */
 const UNIT = { 1: 'Jugador', 2: 'Pareja', 3: 'Trío' };
@@ -172,9 +184,10 @@ const cols = n => n <= 4 ? n : Math.min(4, Math.ceil(n / 2));
 const freeId = list => { let i = 1; while (list.some(p => p.id === i)) i++; return i; };
 const newPlayer = (list, size, more) => ({ id: freeId(list), name: '', paused: false, ...(size > 1 && { members: Array(size).fill('') }), ...more });
 
-/* Partida: { size: personas por equipo, dealer + seat: quién reparte la próxima, game, title, limit, rule, players, rounds, wins: { id: ganadas antes }, no: número de partida, closed: acabada a mano }
+/* Partida: { size: personas por equipo, dealer + seat: quién reparte la próxima, game, title, limit, rule, players, rounds, wins: { id: ganadas antes }, no: número de partida, closed: acabada a mano,
+              id: identificación única, la misma en cualquier móvil, when: hora de lo último anotado }
    Jugador: { id, name, paused, gone, at, join }  at = ronda en la que entra, join = puntos con los que entra
-   Ronda:   { pts: { id: puntos }, chin: id }     quien no está en pts no jugó esa ronda */
+   Ronda:   { pts: { id: puntos }, chin: id, by, fix }     quien no está en pts no jugó esa ronda; by y fix: quién la anotó y corrigió, si apuntan varios móviles */
 let S = { v: 2, screen: 'setup', setup: { game: 'chinchon', players: [{ id: 1, name: '', paused: false }, { id: 2, name: '', paused: false }], opts: {} }, match: null, draft: null };
 let open = null, moving = false, typing = false, msg = '';                 // jugador desplegado y aviso: no se guardan
 
@@ -192,22 +205,23 @@ function upgrade(o) {                       // partidas guardadas con la primera
 if (VER) S.screen = 'watch';                 // quien solo mira no lee ni cambia la partida guardada en su móvil
 else try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.setup) S = upgrade(saved); } catch (e) {}
 /* Deshacer / rehacer: copias de la partida antes y después de cada cambio. */
+S.parked ??= {};                            // partidas a medias, una por juego: { 'chinchon|chinchón': { match, past, future, sorted } }
 S.past ??= []; S.future ??= [];              // [{ m: partida en texto, what: qué se hizo }]
 let known = JSON.stringify(S.match), did = '';
 function track(what) {
-  if (VER) return;
+  if (VER || S.screen === 'pace') return;     // el tiempo se apunta de una vez, al salir de su pantalla
   const now = JSON.stringify(S.match); if (now === known) return;
   S.past.push({ m: known, what: what || 'el último cambio' }); S.past = S.past.slice(-40); S.future = []; known = now;
 }
 function travel(from, to, word) {
   const step = from.pop(); if (!step) return;
-  to.push({ m: known, what: step.what }); known = step.m; S.match = JSON.parse(step.m); S.draft = null; open = null;
-  if (!S.match) S.screen = 'setup'; else if (S.screen !== 'players') S.screen = 'board';
+  to.push({ m: known, what: step.what, ...(step.far && { far: true }) }); known = step.m; S.match = JSON.parse(step.m); S.draft = null; open = null;
+  if (!S.match) S.screen = 'setup'; else if (!['players', 'rounds'].includes(S.screen)) S.screen = 'board';
   toast(`${word}: ${step.what}`);
 }
 function toast(text) { $('toast').textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').textContent = '', 2500); }
 const undoButtons = () => `<div class="undo"><button data-do="undo" ${S.past.length ? '' : 'disabled'}><svg viewBox="0 0 28 24" aria-hidden="true"><path d="M9 3L3 9l6 6M3 9h14a7 7 0 010 13h-4"/></svg>Deshacer</button><button data-do="redo" ${S.future.length ? '' : 'disabled'}><svg viewBox="0 0 28 24" aria-hidden="true"><path d="M19 3l6 6-6 6M25 9H11a7 7 0 000 13h4"/></svg>Rehacer</button></div>`;
-const save = () => { if (VER) return; push(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const save = () => { push(); if (VER) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 function options() {
   const g = GAMES[S.setup.game], all = S.setup.opts;
   if (!g.rules.includes(all[S.setup.game]?.rule)) all[S.setup.game] = { limit: g.limit, rule: g.rules[0], name: '' };
@@ -216,8 +230,9 @@ function options() {
 const filled = v => /\d/.test(v);
 const word = m => GAMES[m.game].count ? 'juego' : 'ronda';
 const theWord = m => (GAMES[m.game].count ? 'el ' : 'la ') + word(m);
-function dealer(m, step = 0) {              // si quien toca descansa o está eliminado, pasa al siguiente de la mesa
-  const all = seats(m), on = m.rounds ? status(m).active : m.players.filter(p => !p.paused).map(p => p.id), from = Math.max(0, all.findIndex(x => x.id === m.dealer && x.seat === (m.seat || 0))) + step;
+const dealer = (m, step = 0) => turnOf(m, m.dealer, m.seat || 0, step);
+function turnOf(m, id, seat, step) {        // si quien toca descansa o está eliminado, pasa al siguiente de la mesa
+  const all = seats(m), on = m.rounds ? status(m).active : m.players.filter(p => !p.paused).map(p => p.id), from = Math.max(0, all.findIndex(x => x.id === id && x.seat === seat)) + step;
   for (let j = 0; j < all.length; j++) { const x = all[(from + j) % all.length]; if (on.includes(x.id)) return x; }
   return null;
 }
@@ -326,10 +341,44 @@ function dropSeat(from, to) {
 
 const about = () => `<div class="about"><p>Versión ${APP.v} · ${APP.date}</p><p id="fresh" role="status"></p><button class="wide" style="margin-top:0" data-do="check">Comprobar si hay una nueva</button></div>`;
 
+function roundCards(m, fixed) {              // lo anotado, primero lo último; fixed: solo consultar
+  const st = status(m), count = GAMES[m.game].count, Word = count ? 'Juego' : 'Ronda', by = id => m.players.find(p => p.id === id);
+  const dealt = r => { const p = by(r.deal); return p ? `<span class="dealt">Repartió ${esc(person(p, r.seat || 0))}</span>` : ''; };
+  const round = (r, k) => {
+    const who = m.players.filter(p => r.pts[p.id] != null), l = st.log[k];
+    return `<button class="round ${l.void ? 'void' : ''}" ${fixed ? 'disabled style="opacity:1;cursor:auto"' : `data-do="edit" data-v="${k}"`}><span><span>${Word} ${k + 1}${l.void ? ' (no cuenta)' : ''}</span>${fixed ? '' : '<u>Corregir</u>'}</span>${dealt(r)}${r.by || r.fix ? `<span class="dealt">${[r.by && `Anotó: ${esc(r.by)}`, r.fix && `Corrigió: ${esc(r.fix)}`].filter(Boolean).join(' · ')}</span>` : ''}
+    ${count ? `<span>Gana ${esc(nm(who.find(p => r.pts[p.id]) || who[0]))}${who.some(p => r.pts[p.id] === 2) ? ' <b>(doble)</b>' : ''}</span></button>` : `<span class="cells" style="--n:${cols(who.length)}">${who.map(p => `<span class="cell"><span>${esc(nm(p))}</span><b>${show(r.pts[p.id])}</b>${r.chin === p.id ? '<small class="r">chinchón</small>' : l.void ? '' : l.back[p.id] != null ? `<small class="r">vuelve ${show(l.tot[p.id])}</small>` : `<small>total ${show(l.tot[p.id])}</small>`}</span>`).join('')}</span></button>`}`;
+  };
+  return m.rounds.map(round).reverse().join('');
+}
+const byRank = (m, st) => {                  // primero el ganador o quien va ganando; al final, pausados y eliminados
+  const rank = p => st.winners.includes(p.id) ? 0 : st.out[p.id] ? 3 : p.paused ? 2 : 1, sign = HIGH.includes(m.rule) ? -1 : 1;
+  return (a, b) => rank(a) - rank(b) || sign * (st.tot[a.id] - st.tot[b.id]);
+};
+/* Dibujos de los botones principales: el mismo para lo mismo en todas las pantallas, y siempre con su texto */
+const ICONS = {
+  qr: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/><path d="M6.5 6.5h0M17.5 6.5h0M6.5 17.5h0M14.5 14.5h0M20.5 14.5h0M17.5 17.5h0M14.5 20.5h0M20.5 20.5h0" stroke-width="3" stroke-linecap="square"/>',
+  disk: '<path d="M4 3h13l4 4v13a1 1 0 01-1 1H4a1 1 0 01-1-1V4a1 1 0 011-1zM8 3v5h7V3M7 21v-8h10v8"/>',
+  folder: '<path d="M3 19V5h6l2 3h8v3M3 19l3-8h16l-3 8z"/>',
+  people: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-5 3-7 7-7s7 2 7 7M16 4.300a4 4 0 010 7.400M18.500 14.500c2.500 1 3.500 3.200 3.500 6.500"/>',
+  list: '<path d="M9 5h12M9 12h12M9 19h12"/><path d="M4 5h0M4 12h0M4 19h0" stroke-width="3.600"/>',
+  timer: '<circle cx="12" cy="14" r="8"/><path d="M12 14V9.500M9 2h6M12 2v4M19 5l1.500 1.500"/>',
+  cards: '<rect x="2.500" y="6" width="12" height="16" rx="2"/><path d="M8.500 10.500l2.500 3.500-2.500 3.500L6 14zM8 2.500l11.500 2a2 2 0 011.600 2.300l-1.900 11"/>',
+  past: '<path d="M3 4v5h5M3.600 9A9 9 0 113 13M12 7v5l3.500 2"/>',
+  flag: '<path d="M5 22V3M5 4h14l-3 4.500 3 4.500H5"/>',
+  sort: '<path d="M6 4v16M2.500 16.500L6 20l3.500-3.500M13 5h8M13 12h6M13 19h3"/>',
+  pencil: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',
+  bin: '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10.500v6M14 10.500v6"/>'
+};
+const ic = name => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>';
+const timeFields = o => `<div class="two"><button data-do="timeOff" aria-pressed="${!o.time}">Sin tiempo</button><button data-do="timeOn" aria-pressed="${!!o.time}">Con cronómetro</button></div>
+    ${o.time ? `<div class="row" style="margin-top:12px"><button data-do="time" data-v="-30" aria-label="Bajar 30 segundos">−</button><div class="exact"><input id="tmin" inputmode="numeric" maxlength="2" value="${Math.floor(o.time / 60)}" aria-label="Minutos"><span>:</span><input id="tsec" inputmode="numeric" maxlength="2" value="${String(o.time % 60).padStart(2, '0')}" aria-label="Segundos"><small>minutos</small><span></span><small>segundos</small></div><button data-do="time" data-v="30" aria-label="Subir 30 segundos">+</button></div>` : ''}`;
 const views = {
   setup() {
     const s = S.setup, o = options(), g = GAMES[s.game], step = g.step || 10;
     return `<header><div><h1>Taitantos</h1>${S.past.length || S.future.length ? undoButtons() : ''}</div></header><main>
+    ${halves()}
     <h2>¿A qué jugáis?</h2>
     <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button data-do="game" data-v="${k}" aria-pressed="${k === s.game}"><svg viewBox="0 0 100 100" aria-hidden="true">${g.pic}</svg>${g.name}</button>`).join('')}</div>
     ${g.custom ? `<h2><label for="gname">Nombre del juego</label></h2><input id="gname" value="${esc(o.name)}" placeholder="${g.custom}" maxlength="16" autocomplete="off">` : ''}
@@ -340,18 +389,18 @@ const views = {
     ${g.count ? '<p>Cada juego ganado vale 1 punto, o 2 si es doble.</p>' : ''}
     ${FREE.includes(o.rule) ? '' : `<div class="row"><button data-do="lim" data-v="-${step}" aria-label="Bajar ${step}">−</button><input id="limit" inputmode="numeric" value="${o.limit}" maxlength="5" aria-label="Límite"><button data-do="lim" data-v="${step}" aria-label="Subir ${step}">+</button></div>`}
     ${g.rules.length === 1 ? `<p>${RULES[g.rules[0]]}.</p>` : `<div class="two">${g.rules.map(r => `<button data-do="rule" data-v="${r}" aria-pressed="${o.rule === r}">${g.count && r === 'free' ? 'Sin tope' : RULES[r]}</button>`).join('')}</div>`}
-    <h2>¿Tenéis una partida guardada?</h2><button class="wide" style="margin-top:0" data-do="io">Cargar partida</button>
+    <h2>Tiempo por turno</h2>
+    ${timeFields(o)}
+    <h2>¿Tenéis una partida guardada?</h2><button class="wide" style="margin-top:0" data-do="io">${ic('folder')}Cargar partida</button>
+    ${ended().length ? `<button class="wide" data-do="history">${ic('past')}Partidas terminadas (${ended().length})</button>` : ''}
     ${about()}
     </main><footer><button class="main" data-do="start" ${s.players.filter(p => !p.paused).length < 2 ? 'disabled' : ''}>Empezar</button></footer>`;
   },
   board() {
     const m = S.match, st = status(m), end = st.winners.length > 0, n = m.rounds.length, last = st.log[n - 1];
     const by = id => m.players.find(p => p.id === id), here = m.players.filter(p => !p.gone);
-    const free = FREE.includes(m.rule), count = GAMES[m.game].count, wins = tally(m, st), turn = dealer(m), Word = count ? 'Juego' : 'Ronda';
-    if (S.sorted) {                          // primero el ganador o quien va ganando; al final, pausados y eliminados
-      const rank = p => st.winners.includes(p.id) ? 0 : st.out[p.id] ? 3 : p.paused ? 2 : 1, sign = HIGH.includes(m.rule) ? -1 : 1;
-      here.sort((a, b) => rank(a) - rank(b) || sign * (st.tot[a.id] - st.tot[b.id]));
-    }
+    const free = FREE.includes(m.rule), count = GAMES[m.game].count, wins = tally(m, st), turn = dealer(m), Word = count ? 'Juego' : 'Ronda', see = `${Word}s${n ? ` (${n})` : ''}`;
+    if (S.sorted) here.sort(byRank(m, st));
     const note = p => {
       const i = p.id, left = m.limit - st.tot[i];
       if (st.out[i]) return 'Eliminado';
@@ -362,51 +411,100 @@ const views = {
     };
     const cls = p => st.out[p.id] ? 'out' : p.paused ? 'rest' : last && last.back[p.id] != null ? 'back' : ['re', 'out', 'low'].includes(m.rule) && st.tot[p.id] >= m.limit * .8 ? 'near' : '';
     const head = { re: 'Se reengancha quien pase de', out: 'Eliminado quien pase de', win: 'Gana quien llegue a', low: 'Gana el que menos tenga cuando uno llegue a', free: count ? 'Sin tope' : 'Sin tope: gana el que más tenga', freeLow: 'Sin tope: gana el que menos tenga' }[m.rule];
-    const dealt = r => { const p = by(r.deal); return p ? `<span class="dealt">Repartió ${esc(person(p, r.seat || 0))}</span>` : ''; };
-    const round = (r, k) => {
-      const who = m.players.filter(p => r.pts[p.id] != null), l = st.log[k];
-      return `<button class="round ${l.void ? 'void' : ''}" ${VER ? 'disabled style="opacity:1;cursor:auto"' : `data-do="edit" data-v="${k}"`}><span><span>${Word} ${k + 1}${l.void ? ' (no cuenta)' : ''}</span>${VER ? '' : '<u>Corregir</u>'}</span>${dealt(r)}
-      ${count ? `<span>Gana ${esc(nm(who.find(p => r.pts[p.id]) || who[0]))}${who.some(p => r.pts[p.id] === 2) ? ' <b>(doble)</b>' : ''}</span></button>` : `<span class="cells" style="--n:${cols(who.length)}">${who.map(p => `<span class="cell"><span>${esc(nm(p))}</span><b>${show(r.pts[p.id])}</b>${r.chin === p.id ? '<small class="r">chinchón</small>' : l.void ? '' : l.back[p.id] != null ? `<small class="r">vuelve ${show(l.tot[p.id])}</small>` : `<small>total ${show(l.tot[p.id])}</small>`}</span>`).join('')}</span></button>`}`;
-    };
     return `<header><div><h1>${esc(m.title || GAMES[m.game].name)}</h1>${VER ? '' : undoButtons()}</div><p>${m.no > 1 ? `Partida ${m.no}. ` : ''}${head}${free ? '' : ' ' + m.limit}</p></header><main>
     ${end ? `<div class="win" role="status">${st.winners.length > 1 ? 'Empate entre' : m.rounds[st.end].chin != null ? '¡Chinchón! Gana' : 'Gana'}<b>${st.winners.map(i => esc(nm(by(i)))).join(' y ')}</b>${st.end < n - 1 ? `Se acaba en ${theWord(m)} ${st.end + 1}` : ''}</div>` : ''}
-    ${VER && net ? `<p class="msg" role="status">${net}</p>` : ''}
+    ${(VER || shared()) && net ? `<p class="msg" role="status">${netText()}</p>${VER || net === 'wait' ? '' : '<button class="wide" style="margin-top:0" data-do="shareOff">Seguir sin los demás</button>'}` : ''}
     ${turn && VER ? `<p class="msg">${end ? 'Reparte la próxima' : 'Reparte'} <b>${esc(person(turn.p, turn.seat))}</b></p>` : turn ? `<button class="deal" data-do="deal"><span>${end ? 'Reparte la próxima' : 'Reparte'} <b>${esc(person(turn.p, turn.seat))}</b></span><u>Cambiar</u></button>` : ''}
+    ${m.time && !end && !VER && st.active.length > 1 ? `<button class="wide" data-do="timer">${ic('timer')}Cronómetro: ${mmss(m.time)} por turno</button>` : ''}
     <div data-cards class="${here.length > 4 ? 'many' : ''}">${here.map(p => `<div ${VER ? `data-do="me" data-v="${esc(nm(p))}"` : S.sorted ? '' : `data-card="${p.id}"`} class="p ${cls(p)} ${VER && me === nm(p) ? 'me' : ''}"><div><div class="name"><span>${esc(nm(p))}</span><small>${note(p)}</small>${m.rule === 're' ? `<small class="re ${st.re[p.id] ? 'some' : ''}">Reenganches: ${st.re[p.id]}</small>` : ''}<small class="wins ${wins[p.id] ? 'some' : ''}">Partidas ganadas: ${wins[p.id] || 0}</small></div><div class="tot">${show(st.tot[p.id])}</div></div>${free ? '' : `<div class="bar"><i style="width:${Math.max(0, Math.min(100, st.tot[p.id] / m.limit * 100))}%"></i></div>`}</div>`).join('')}</div>
     ${!end && st.active.length < 2 ? '<p class="msg">Hacen falta al menos 2 jugadores para seguir.</p>' : ''}
-    <button class="wide" style="margin-top:18px" data-do="sort">${S.sorted ? 'Volver al orden de la mesa' : 'Ordenar por puntos'}</button>
+    <button class="wide" style="margin-top:18px" data-do="sort">${ic('sort')}${S.sorted ? 'Volver al orden de la mesa' : 'Ordenar por puntos'}</button>
     <p class="hint">${VER ? 'Toca tu nombre para destacarlo.' : S.sorted ? 'Primero, quien va ganando. Al anotar se mantiene el orden de la mesa.' : 'Para cambiar el orden, mantén pulsado un jugador y arrástralo.'}</p>
-    ${VER ? '' : `<div class="two"><button data-do="players">Jugadores</button><button data-do="io">Guardar o cargar</button></div>`}
-    ${NUBE && !VER ? `<button class="wide" data-do="share">${S.share ? 'Compartiendo: ver el QR' : 'Compartir partida'}</button>` : ''}
-    ${n ? `<h2>${Word}s</h2>${m.rounds.map(round).reverse().join('')}` : ''}
-    ${VER ? '</main>' : `${!end && Object.values(wins).some(Boolean) ? '<button class="wide" data-do="zero">Poner a cero las partidas ganadas</button>' : ''}
-    <button class="wide" data-do="quit">${end ? 'Cambiar de juego' : free && n ? 'Terminar y ver quién gana' : 'Terminar la partida'}</button>
-    </main><footer>${end ? '<button class="main" data-do="again">Jugar otra partida</button>' : `<button class="main" data-do="round" ${st.active.length < 2 ? 'disabled' : ''}>Anotar ${word(m)} ${n + 1}</button>`}</footer>`}`;
+    ${VER ? n ? `<button class="wide" data-do="rounds">${ic('list')}Ver ${see.toLowerCase()}</button>` : '' : `<div class="two"><button data-do="players">${ic('people')}Jugadores</button><button data-do="rounds" ${n ? '' : 'disabled'}>${ic('list')}${see}</button>
+    <button data-do="io">${ic('disk')}Guardar o cargar</button>${NUBE ? `<button data-do="share">${ic('qr')}${S.share ? 'Compartiendo: ver el QR' : 'Compartir partida'}</button>` : ''}</div>`}
+    ${end || VER ? '' : `<button class="wide" data-do="park">${ic('cards')}Cambiar de juego</button>`}
+    ${VER ? `${shared() ? `<button class="wide" data-do="ident">${iam ? `Apuntas como ${esc(iam)} · Cambiar` : `${ic('pencil')}Quiero apuntar`}</button>` : ''}</main>${writer() && !end && st.active.length > 1 ? `<footer><button class="main" data-do="round">${ic('pencil')}Anotar ${word(m)} ${n + 1}</button></footer>` : ''}` : `${!end && Object.values(wins).some(Boolean) ? '<button class="wide" data-do="zero">Poner a cero las partidas ganadas</button>' : ''}
+    <button class="wide" data-do="quit">${ic(end ? 'cards' : 'flag')}${end ? 'Cambiar de juego' : free && n ? 'Terminar y ver quién gana' : 'Terminar la partida'}</button>
+    </main><footer>${end ? '<button class="main" data-do="again">Jugar otra partida</button>' : `<button class="main" data-do="round" ${st.active.length < 2 ? 'disabled' : ''}>${ic('pencil')}Anotar ${word(m)} ${n + 1}</button>`}</footer>`}`;
+  },
+  rounds() {                                 // consultar y corregir lo ya anotado, primero lo último
+    const m = S.match, Word = GAMES[m.game].count ? 'Juego' : 'Ronda';
+    return `<header><div><h1>${Word}s</h1>${VER ? '' : undoButtons()}</div></header><main>
+    ${(VER || shared()) && net ? `<p class="msg" role="status">${netText()}</p>` : ''}
+    ${roundCards(m, VER && !writer())}
+    </main><footer><button class="main" data-do="board">Volver a la partida</button></footer>`;
   },
   players() {
     return `<header><div><h1>Jugadores</h1>${undoButtons()}</div></header><main>
     ${tableView()}
+    <button class="wide" data-do="pace">${ic('timer')}Tiempo por turno: ${S.match.time ? mmss(S.match.time) : 'sin tiempo'}</button>
     </main><footer><button class="main" data-do="board">Volver a la partida</button></footer>`;
   },
+  timer() {
+    const m = S.match, k = theClock(), x = seats(m).find(x => key(x) === k.who), next = turnOf(m, x.id, x.seat, 1), over = !left(), fresh = !k.end && k.left === m.time * 1000;
+    const nextBtn = c => `<button class="${c}" data-do="nextTurn">Siguiente: ${esc(person(next.p, next.seat))}</button>`;
+    return `<header><div><h1>Cronómetro</h1><button data-do="board">Volver</button></div></header><main class="clock">
+    <p class="now"><small>${fresh ? 'Empieza' : 'Juega'}</small>${esc(person(x.p, x.seat))}</p>
+    <div id="time" role="timer" class="${m.time >= 600 ? 'long' : ''}">${mmss(Math.ceil(left() / 1000))}</div><p id="over" role="alert">${over ? '¡Tiempo!' : ''}</p>
+    ${over ? '' : fresh ? '<button class="wide" data-do="other">Empieza otra persona</button>' : k.end ? '<button class="wide" data-do="pauseTime">Pausa</button>' : nextBtn('wide')}
+    <button class="wide" data-do="round">${ic('pencil')}Anotar ${word(m)} ${m.rounds.length + 1}</button>
+    <button class="wide" data-do="pace">${ic('timer')}Cambiar el tiempo (${mmss(m.time)})</button>
+    </main><footer>${over || k.end ? nextBtn('main') : `<button class="main" data-do="goTime">${fresh ? 'Empezar' : 'Seguir'}</button>`}</footer>`;
+  },
+  history() {
+    const all = ended();
+    return `<header><h1>Partidas terminadas</h1></header><main>
+    ${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ''}
+    ${all.slice(0, shown).map(m => `<button class="round past" data-do="old" data-v="${esc(m.id)}"><span><b>${esc(m.title)}</b><small>${day(m)}</small></span><span>${esc(verdict(m))}</span><small>${esc(list(m.players.filter(p => !p.gone).map(nm)))}</small></button>`).join('') || '<p>No hay ninguna.</p>'}
+    ${all.length > shown ? `<button class="wide" style="margin-top:0" data-do="older">Ver más antiguas (${all.length - shown})</button>` : ''}
+    <h2>Copia de seguridad</h2><p class="hint">Se guardan solo en este móvil. Con una copia podrás recuperarlas si cambias de móvil o quitas la app.</p>
+    <div class="two"><button data-do="histFile" ${all.length ? '' : 'disabled'}>${ic('disk')}Guardar copia</button><button data-do="pick">${ic('folder')}Recuperar copia</button></div>
+    </main><footer><button class="main" data-do="${S.match ? 'board' : 'home'}">Volver</button></footer>`;
+  },
+  old() {
+    const m = hist.find(x => x.id === seen), st = status(m), Word = GAMES[m.game].count ? 'Juego' : 'Ronda';
+    return `<header><h1>${esc(m.title)}</h1><p>${day(m, { hour: 'numeric', minute: '2-digit' })}</p></header><main>
+    <p class="msg"><b>${esc(verdict(m))}</b></p>
+    ${m.players.filter(p => !p.gone).sort(byRank(m, st)).map(p => `<div class="p ${st.out[p.id] ? 'out' : ''}"><div><div class="name"><span>${esc(nm(p))}</span>${m.rule === 're' && st.re[p.id] ? `<small>Reenganches: ${st.re[p.id]}</small>` : ''}</div><div class="tot">${show(st.tot[p.id])}</div></div></div>`).join('')}
+    <div class="two" style="margin-top:18px"><button data-do="oldOpen">${st.winners.length && !FREE.includes(m.rule) ? 'Abrirla para corregir' : 'Seguir esta partida'}</button><button data-do="oldAgain">Jugar otra con los mismos</button></div>
+    <button class="fold" style="margin-top:12px" data-do="oldRounds" aria-expanded="${oldRounds}">${ic('list')}<span><b>${Word}s (${m.rounds.length})</b></span>${arrow}</button>${oldRounds ? roundCards(m, true) : ''}
+    <button class="wide" data-do="forget">${ic('bin')}Borrar esta partida</button>
+    </main><footer><button class="main" data-do="oldList">Volver a la lista</button></footer>`;
+  },
+  pace() {                                   // el tiempo, con la partida ya empezada
+    return `<header><h1>Tiempo por turno</h1></header><main><p>Vale desde ahora y solo para esta partida.</p>
+    ${timeFields(S.match)}
+    </main><footer><button class="main" data-do="paced">Listo</button></footer>`;
+  },
+  ident() {                                  // quien entra por el QR para apuntar
+    const all = chairs(S.match).map(called);
+    return `<header><h1>¿Quién eres?</h1></header><main><p>Puedes anotar los puntos de cualquiera y corregir rondas. En cada una se verá quién lo ha hecho.</p>
+    ${all.map(x => `<button class="wide" data-do="iam" data-v="${esc(x)}" aria-pressed="${iam === x}">${esc(x)}</button>`).join('')}
+    <button class="wide" data-do="iam" data-v="${OTHER}">Otra persona</button>
+    </main><footer><button class="main" data-do="iam" data-v="">Solo mirar</button></footer>`;
+  },
   watch() {                                  // quien mira, mientras no hay partida que enseñar
-    return `<header><h1>Taitantos</h1></header><main><p class="msg" role="status">${net || 'Conectando…'}</p>${net ? '<button class="wide" data-do="reload">Volver a intentar</button>' : ''}</main>`;
+    return `<header><h1>Taitantos</h1></header><main><p class="msg" role="status">${netText() || 'Conectando…'}</p>${net ? '<button class="wide" data-do="reload">Volver a intentar</button>' : ''}</main>`;
   },
   share() {
     const on = S.share;
     return `<header><h1>Compartir partida</h1></header><main>
-    ${!on ? `<p>Los demás leen un código QR con la cámara y ven el marcador en su móvil, siempre al día. No instalan nada y no pueden cambiar los puntos.</p>
-      <p class="hint">Los nombres y los puntos se envían por internet, y los verá quien tenga el enlace. Caduca 24 horas después del último cambio.</p><button class="main" data-do="shareOn">Crear código QR</button>`
-    : on.live ? `<p>Que lo lean con la cámara del móvil:</p>${qrSvg(linkOf(on))}<p class="msg" role="status">${{ off: 'Sin conexión. Los cambios se enviarán al recuperarla.', error: 'Firebase no deja enviar los cambios. Deja de compartir y crea otro código.' }[net] || 'Compartiendo. Todos ven los cambios al momento.'}</p>
+    ${!on ? `<p>Los demás leen un código QR con la cámara y entran desde su móvil. No instalan nada ni necesitan cuenta.</p>
+      <h2>¿Qué podrán hacer?</h2>
+      <button class="main" data-do="shareOn" data-v="write">${ic('pencil')}También apuntar</button><p class="hint">Anotan los puntos de cualquiera y corrigen rondas. Deshacer, terminar y cambiar de juego, solo tú.</p>
+      <button class="main" data-do="shareOn">${ic('qr')}Solo mirar</button><p class="hint">Ven el marcador siempre al día, sin poder cambiar nada.</p>
+      <p class="hint">Los nombres y los puntos se envían por internet, y podrá entrar quien tenga el enlace. Caduca 24 horas después del último cambio.</p>`
+    : on.live ? `<p>Que lo lean con la cámara del móvil:</p>${qrSvg(linkOf(on))}<p class="msg" role="status">${{ off: 'Sin conexión. Los cambios se enviarán al recuperarla.', error: 'Firebase no deja enviar los cambios. Deja de compartir y crea otro código.' }[on.write ? '' : net] || (on.write ? netText() || 'Compartiendo. Los demás pueden mirar y apuntar.' : 'Compartiendo. Todos ven los cambios al momento.')}</p>
       <button class="wide" data-do="copyLink">Copiar el enlace</button><button class="wide" data-do="shareOff">Dejar de compartir</button>`
-    : `<p class="msg" role="status">${{ off: 'No hay conexión a internet. Se volverá a intentar solo.', error: 'Firebase no deja compartir la partida.' }[net] || 'Conectando…'}</p><button class="wide" data-do="shareOff">Cancelar</button>`}
+    : `<p class="msg" role="status">${{ off: 'No hay conexión a internet. Se volverá a intentar solo.', error: 'Firebase no deja compartir la partida.' + (on.write ? ' Comprueba que has publicado las reglas nuevas.' : '') }[net] || 'Conectando…'}</p><button class="wide" data-do="shareOff">Cancelar</button>`}
     </main><footer><button class="main" data-do="board">Volver a la partida</button></footer>`;
   },
   io() {
     const m = S.match;
     return `<header><h1 style="margin-inline:auto">Guardar o cargar</h1></header><main>
     ${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ''}
-    ${m ? `<h2>Guardar esta partida</h2><button class="wide" style="margin-top:0" data-do="toFile">Guardar en un archivo</button><button class="wide" data-do="copy">Copiar como texto</button>` : ''}
-    <h2>Cargar otra partida</h2><button class="wide" style="margin-top:0" data-do="pick">Elegir un archivo</button>
+    ${m ? `<h2>Guardar esta partida</h2><button class="wide" style="margin-top:0" data-do="toFile">${ic('disk')}Guardar en un archivo</button><button class="wide" data-do="copy">Copiar como texto</button>` : ''}
+    <h2>Cargar otra partida</h2><p class="hint">También sirve para recuperar una copia de las partidas terminadas.</p><button class="wide" style="margin-top:0" data-do="pick">${ic('folder')}Elegir un archivo</button>
     <p><label for="paste">O pega aquí el texto copiado:</label></p><textarea id="paste" autocomplete="off" spellcheck="false"></textarea>
     <button class="wide" data-do="paste">Cargar el texto</button>
     ${about()}
@@ -416,21 +514,30 @@ const views = {
     const m = S.match, d = S.draft, edit = d.k != null, v = d.vals[d.cur], by = id => m.players.find(p => p.id === id);
     if (GAMES[m.game].count) return `<header><div><h1>Juego ${(edit ? d.k : m.rounds.length) + 1}</h1><button data-do="cancel">Cancelar</button></div></header><main>
     <h2>¿Quién ha ganado?</h2><p>Toca su nombre, o «Doble» si vale 2 puntos.</p><div data-cards class="who1">${d.ids.map(i => `<div data-card="${i}"><button data-do="won" data-v="${i}" aria-pressed="${num(d.vals[i]) === 1}"><span>${esc(nm(by(i)))}</span></button><button data-do="won2" data-v="${i}" aria-pressed="${num(d.vals[i]) === 2}" aria-label="${esc(nm(by(i)))}, doble">Doble</button></div>`).join('')}</div>
-    ${edit ? '<button class="wide" data-do="drop">Borrar este juego</button>' : ''}</main>`;
+    ${edit && !VER ? `<button class="wide" data-do="drop">${ic('bin')}Borrar este juego</button>` : ''}</main>`;
     const k = (x, label = x, extra = '') => `<button data-do="key" data-v="${x}" ${extra}>${label}</button>`;
     return `<header><div><h1>Ronda ${(edit ? d.k : m.rounds.length) + 1}</h1><button data-do="cancel">Cancelar</button></div></header><main>
     <div data-cards class="chips cells" style="--n:${cols(d.ids.length)}">${d.ids.map(i => `<button data-card="${i}" data-do="who" data-v="${i}" aria-pressed="${i === d.cur}"><span>${esc(nm(by(i)))}</span><b>${d.vals[i] === '' ? '–' : show(d.vals[i])}</b></button>`).join('')}</div>
     <div class="who"><span>${esc(nm(by(d.cur)))}</span><div class="val ${v === '' ? 'empty' : ''}" aria-live="polite">${v === '' ? '–' : show(v)}</div></div>
     <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => k(x)).join('')}${k('sign', '+/−', 'aria-label="Cambiar signo"')}${k(0)}${k('back', 'Borrar', 'class="word"')}</div>
     ${GAMES[m.game].chinchon ? `<div class="two quick"><button data-do="ten">Cierra −10</button><button data-do="chin" ${edit ? `aria-pressed="${d.chin === d.cur}"` : ''}>¡Chinchón!</button></div>` : ''}
-    ${edit ? '<button class="wide" data-do="drop">Borrar esta ronda</button>' : ''}
+    ${edit && !VER ? `<button class="wide" data-do="drop">${ic('bin')}Borrar esta ronda</button>` : ''}
     </main><footer><button class="main" data-do="next">${edit ? 'Guardar cambios' : d.ids.every(i => i === d.cur || filled(d.vals[i])) ? 'Guardar ronda' : 'Siguiente'}</button></footer>`;
   }
 };
 
-function render(top) { track(did); did = ''; save(); app.innerHTML = views[S.screen](); if (top) scrollTo(0, 0); }
-function confirmAsk(text, yes, fn, what) {
-  $('askText').textContent = text; $('askYes').textContent = yes;
+function render(top) { track(did); did = ''; save(); 
+  if (['pace', 'rounds'].includes(S.screen) && !S.match || S.screen === 'rounds' && !S.match.rounds.length) S.screen = S.match ? 'board' : 'setup';
+  if (S.screen === 'old' && !hist.some(m => m.id === seen)) S.screen = 'history';
+  if (S.screen === 'timer' && (!S.match?.time || status(S.match).winners.length || status(S.match).active.length < 2)) S.screen = S.match ? 'board' : 'setup';
+  if (S.screen !== 'timer' && clock?.end) stopTime();   // al salir de su pantalla, se para
+  app.innerHTML = views[S.screen](); if (top) scrollTo(0, 0);
+  stayAwake(S.screen === 'timer' && !!clock?.end); tick();
+}
+function confirmAsk(text, yes, fn, what, no = 'No', other) {   // other: qué hacer con la segunda respuesta, si no es solo cerrar
+  delete ask.dataset.info; if (ask.open) ask.close();
+  $('askText').textContent = text; $('askYes').textContent = yes; $('askNo').textContent = no;
+  $('askNo').onclick = () => { ask.close(); if (other) { did = ''; other(); render(true); } };
   $('askYes').onclick = () => { ask.close(); const top = fn() !== false; did = what; render(top); };
   ask.showModal();
 }
@@ -438,12 +545,20 @@ function saveRound(chin) {
   const m = S.match, d = S.draft, edit = d.k != null, pts = edit ? { ...m.rounds[d.k].pts } : {};
   // Sin anotar solo puede quedar quien no jugó esa ronda, o los demás cuando alguien gana con chinchón
   d.ids.forEach(i => { if (filled(d.vals[i])) pts[i] = num(d.vals[i]); else delete pts[i]; });
-  const r = { pts }; if (chin != null) { r.chin = chin; pts[chin] ??= 0; }
-  if (edit) { r.deal = m.rounds[d.k].deal; r.seat = m.rounds[d.k].seat; m.rounds[d.k] = r; }
-  else { setDealer(m, dealer(m)); r.deal = m.dealer; r.seat = m.seat; m.rounds.push(r); setDealer(m, dealer(m, 1)); }
+  const r = { pts }, mark = writer() ? VER ? iam : MAIN : ''; if (chin != null) { r.chin = chin; pts[chin] ??= 0; }
+  if (edit) { r.deal = m.rounds[d.k].deal; r.seat = m.rounds[d.k].seat; if (m.rounds[d.k].by) r.by = m.rounds[d.k].by; if (mark) r.fix = mark; m.rounds[d.k] = r; }
+  else { setDealer(m, dealer(m)); r.deal = m.dealer; r.seat = m.seat; if (mark) r.by = mark; m.rounds.push(r); setDealer(m, dealer(m, 1)); }
   did = edit ? `corregir ${theWord(m)} ${d.k + 1}` : `${theWord(m)} ${m.rounds.length}`;
-  if (!edit) m.closed = false;
-  S.draft = null; S.screen = 'board';
+  if (!edit) { m.closed = false; m.when = Date.now(); }
+  S.draft = null; S.screen = edit ? 'rounds' : 'board';
+}
+function saveFile(what, text) {
+  const t = new Date(), z = n => String(n).padStart(2, '0'), a = document.createElement('a');
+  const name = `${what}-${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}.json`;
+  if (window.App) { App.save(name, text); return; }   // en la APK, Android pregunta dónde guardarlo
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  msg = `Busca «${name}» en Descargas.${S.screen === 'io' ? ' Si no aparece, usa «Copiar como texto».' : ''}`; return true;
 }
 function copyText(text, done) {
   if (window.App) { App.copy(text); done(true); return; }
@@ -453,14 +568,117 @@ function copyText(text, done) {
   };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => done(true), old); else old();
 }
+/* Cronómetro: { of: ronda a la que pertenece, who: silla que juega, left: ms que quedan si está parado, end: hora a la que acaba si corre, said: avisos dados }.
+   No forma parte de la partida: no se guarda, no se deshace y solo avisa. */
+let clock = null, sound = null, awake = false, lock = null;
+const mmss = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+const left = () => clock.end ? Math.max(0, clock.end - Date.now()) : clock.left;
+function theClock() {                       // en cada ronda empieza quien va después de quien reparte
+  const m = S.match, of = [m.id, m.no, m.rounds.length].join('|'), on = status(m).active;
+  if (clock?.of !== of || !on.includes(+clock.who.split(':')[0])) clock = { of, who: key(dealer(m, 1)), left: m.time * 1000, end: 0, said: 0 };
+  if (clock.all !== m.time) { clock.all = m.time; clock.left = m.time * 1000; clock.end = clock.said = 0; }   // si se cambia el tiempo, sigue la misma persona y estrena el nuevo
+  return clock;
+}
+const timed = () => S.screen === 'pace' ? S.match : options();   // dónde se guarda el tiempo que se está eligiendo
+let paceFrom = 'board';
+function setTurn(x, run) { const all = S.match.time * 1000; clock.who = key(x); clock.left = all; clock.said = 0; clock.end = run ? Date.now() + all : 0; }
+const turnAfter = () => { const [id, seat] = clock.who.split(':').map(Number); return turnOf(S.match, id, seat, 1); };
+const stopTime = () => { clock.left = left(); clock.end = 0; };
+function unmute() { try { sound ??= new AudioContext(); sound.resume(); } catch (e) {} }   // el sonido solo se permite tras un toque
+function beep(times, hz) {
+  try { for (let i = 0; i < times; i++) {
+    const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + i * .35;
+    o.frequency.value = hz; o.connect(g).connect(sound.destination); g.gain.setValueAtTime(.4, t); g.gain.exponentialRampToValueAtTime(.001, t + .28); o.start(t); o.stop(t + .3);
+  } } catch (e) {}
+  try { navigator.vibrate?.(times > 1 ? [400, 150, 400, 150, 400] : 150); } catch (e) {}
+}
+function tick() {
+  if (S.screen !== 'timer' || !clock?.end) return;
+  const ms = left(); $('time').textContent = mmss(Math.ceil(ms / 1000)); app.firstElementChild.nextElementSibling.classList.toggle('hurry', ms <= 10000);
+  if (!ms && clock.said < 2) { clock.said = 2; stopTime(); beep(3, 880); render(); }
+  else if (ms && ms <= 10000 && !clock.said) { clock.said = 1; if (S.match.time > 10) beep(1, 660); }
+}
+setInterval(tick, 200);
+function stayAwake(on) {                    // que la pantalla no se apague mientras corre el tiempo
+  if (on === awake) return; awake = on;
+  if (window.App) { try { App.awake(on); } catch (e) {} return; }
+  if (on) navigator.wakeLock?.request('screen').then(x => { if (awake) lock = x; else x.release(); }, () => {}); else { lock?.release().catch(() => {}); lock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && awake && !window.App) { awake = false; stayAwake(true); } });
+let unfolded = false;                       // el desplegable de «A medias»
+function halves() {
+  const all = Object.entries(S.parked), many = all.length > 1;
+  const cards = all.map(([k, { match: m }]) => `<div class="half"><p><b>${esc(m.title)}</b>${many ? '' : 'A medias · '}${where(m)} · ${esc(list(m.players.filter(p => !p.gone).map(nm)))}</p><button data-do="resume" data-v="${esc(k)}" aria-label="Seguir con ${esc(m.title)}">Seguir</button></div>`).join('');
+  return many ? `<button class="fold" data-do="fold" aria-expanded="${unfolded}"><span><b>${all.length} partidas a medias</b><small>${esc(list(all.map(([, x]) => x.match.title)))}</small></span>${arrow}</button>${unfolded ? cards : ''}` : cards;
+}
+const newCode = n => { const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; return [...crypto.getRandomValues(new Uint32Array(n))].map(x => abc[x % 62]).join(''); };
+/* Partidas terminadas: se guardan aparte, en este móvil, y solo se borran a petición. Al salir de una partida se guarda
+   (o se pone al día la que tenga la misma identificación); si se vuelve a abrir, no sale en la lista mientras tanto. */
+const OLD = 'marcador-historia';
+let hist = [], seen = null, shown = 10, oldRounds = false;   // seen: la que se está consultando
+function readHist() {
+  if (VER) return;
+  const text = localStorage.getItem(OLD); if (!text) { hist = []; return; }
+  try { hist = JSON.parse(text); if (!Array.isArray(hist)) throw 0; } catch (e) { hist = []; try { localStorage.setItem(OLD + '-ilegible', text); } catch (e) {} }
+}
+function writeHist(all) {
+  all.sort((a, b) => b.when - a.when);
+  try { localStorage.setItem(OLD, JSON.stringify(all)); hist = all; return true; } catch (e) { return false; }
+}
+function keep(m) {                          // sin nada anotado, no hay nada que guardar
+  if (VER || !m?.rounds.length) return;
+  readHist(); m.when ??= Date.now();
+  if (writeHist([JSON.parse(JSON.stringify(m)), ...hist.filter(x => x.id !== m.id)])) return true;
+  toast('No queda sitio y no se ha guardado. Pulsa «Deshacer» para volver a la partida.');
+}
+function aside() {                          // aparta la partida abierta sin perderla: a medias si se puede; si no, a terminadas
+  const m = S.match; if (!m) return; const k = slot(m.game, m.title);
+  if (m.rounds.length && !status(m).winners.length && !S.parked[k]) S.parked[k] = { match: m, past: S.past, future: S.future, sorted: S.sorted }; else keep(m);
+}
+const ended = () => { const on = [S.match, ...Object.values(S.parked).map(x => x.match)].map(m => m?.id); return hist.filter(m => !on.includes(m.id)); };
+const day = (m, more) => new Date(m.when).toLocaleString('es', { day: 'numeric', month: 'short', year: 'numeric', ...more });
+function verdict(m) { const w = status(m).winners.map(i => nm(m.players.find(p => p.id === i))); return !w.length ? 'Sin acabar' : w.length > 1 ? `Empate entre ${list(w)}` : `Gana ${w[0]}`; }
+function restore(all) {                     // une una copia con lo que hay; de una repetida, queda la más reciente
+  readHist(); let bad = 0, same = 0; const by = new Map(hist.map(m => [m.id, m])), n = by.size;
+  all.forEach(x => { let m; try { m = unmatch(x); if (!m.rounds.length) throw 0; } catch (e) { bad++; return; }
+    m.id ??= newCode(16); m.when ??= Date.now(); const old = by.get(m.id); if (old) same++; if (!old || m.when > old.when) by.set(m.id, m); });
+  if (!writeHist([...by.values()])) { msg = 'No queda sitio para recuperar la copia.'; return; }
+  const got = by.size - n;
+  msg = `${got === 1 ? 'Recuperada 1 partida' : `Recuperadas ${got} partidas`}.${same ? ` Ya estaban: ${same}.` : ''}${bad ? ` No se han podido leer: ${bad}.` : ''}`; S.screen = 'history';
+}
+function tagAll() {                         // partidas empezadas con versiones anteriores a la 009
+  const group = x => {
+    const ids = {}, tag = m => { if (m && !m.id) m.id = ids[slot(m.game, m.title) + m.no] ??= newCode(16); return m; };
+    tag(x.match); [...x.past, ...x.future].forEach(p => { p.m = JSON.stringify(tag(JSON.parse(p.m))); });
+  };
+  group(S); Object.values(S.parked).forEach(group); known = JSON.stringify(S.match);
+}
+const slot = (game, title) => game + '|' + title.toLowerCase();
+const where = m => `${word(m)} ${m.rounds.length + 1}`;
+function toSetup(m) {                       // los nombres quedan listos para la siguiente
+  const all = [...m.players.filter(p => !p.gone), ...S.setup.players.filter(p => p.paused && (S.setup.size || 1) === (m.size || 1) && !m.players.some(q => nm(q) === nm(p)))].slice(0, MAX);
+  S.setup.players = all.map((p, i) => ({ id: i + 1, name: /^Jugador \d+$/.test(p.name) ? '' : p.name, ...(p.members && { members: [...p.members] }), paused: p.paused }));
+  S.setup.size = m.size || 1; S.setup.cw = !!m.cw; S.setup.seat = m.seat || 0;
+  S.setup.dealer = all.findIndex(p => p.id === m.dealer && m.players.includes(p)) + 1;
+  while (S.setup.players.length < 2) S.setup.players.push(newPlayer(S.setup.players, S.setup.size));
+  S.match = null; S.screen = 'setup'; open = null;
+}
+function seriesOf(m) {                      // y las partidas ganadas, por si siguen los mismos
+  const st = status(m), w = tally(m, st);
+  S.setup.series = { key: seriesKey(m), no: (m.no || 1) + (st.winners.length ? 1 : 0), wins: m.players.filter(p => !p.gone).map(p => [sameAs(p), w[p.id] || 0]) };
+}
+function swapMatch(x) {                     // cambia de partida con su propio deshacer; did vacío: no es un paso que se deshaga
+  S.match = x?.match || null; S.past = x?.past || []; S.future = x?.future || []; S.sorted = !!x?.sorted; S.draft = null; known = JSON.stringify(S.match); did = ''; open = null; unfolded = false;
+}
 const go = i => { S.draft.cur = i; S.draft.fresh = true; };
 const cleanLimit = () => { const o = options(); o.limit = Math.max(1, num(o.limit) || GAMES[S.setup.game].limit); return o; };
 const ongoing = () => S.match && (S.match.no > 1 || (S.match.rounds.length && !status(S.match).winners.length));
 
 /* Exportar / importar */
 const pack = () => JSON.stringify({ app: 'marcador', v: 2, match: S.match });
-function unpack(text) {                     // comprueba y reconstruye: no se fía del archivo
-  const m = JSON.parse(text).match, int = v => { if (!Number.isInteger(v) || Math.abs(v) > 99999) throw 0; return v; };
+const unpack = text => unmatch(JSON.parse(text).match);
+function unmatch(m) {                       // comprueba y reconstruye: no se fía del archivo
+  const int = v => { if (!Number.isInteger(v) || Math.abs(v) > 99999) throw 0; return v; };
   if (!Object.hasOwn(GAMES, m.game) || !Object.hasOwn(RULES, m.rule) || int(m.limit) < 1 || m.players.length < 2 || m.players.length > 99 || m.rounds.length > 999) throw 0;
   const size = UNIT[m.size] ? m.size : 1, seat = v => Number.isInteger(v) && v >= 0 && v < size ? v : 0;
   const players = m.players.map(p => ({ ...(size > 1 && { members: Array.from({ length: size }, (_, i) => String(p.members[i] ?? '').slice(0, 16)) }), id: int(p.id), name: String(p.name).slice(0, 24), paused: !!p.paused, gone: !!p.gone, at: int(p.at), join: int(num(p.join)) }));
@@ -468,16 +686,20 @@ function unpack(text) {                     // comprueba y reconstruye: no se f�
   const rounds = m.rounds.map(r => {
     const pts = {}; ids.forEach(i => { if (r.pts[i] != null) pts[i] = int(r.pts[i]); });
     const deal = ids.includes(r.deal) ? { deal: r.deal, seat: seat(r.seat) } : {};
+    const text = v => typeof v === 'string' && v ? v.slice(0, 24) : null, by = text(r.by), fix = text(r.fix); Object.assign(deal, by && { by }, fix && { fix });
     if (r.chin == null) return { pts, ...deal };
     if (pts[r.chin] == null) throw 0;
     return { pts, chin: r.chin, ...deal };
   });
   const wins = {}; ids.forEach(i => { if (m.wins?.[i]) wins[i] = int(m.wins[i]); });
-  return { game: m.game, title: String(m.title || GAMES[m.game].name).slice(0, 16), limit: m.limit, rule: m.rule, wins, no: int(m.no || 1), closed: !!m.closed, dealer: ids.includes(m.dealer) ? m.dealer : ids[0], seat: seat(m.seat), cw: !!m.cw, size, players, rounds };
+  const tag = { ...(/^[A-Za-z0-9]{16}$/.test(m.id) && { id: m.id }), ...(Number.isSafeInteger(m.when) && m.when > 0 && m.when < 4e12 && { when: m.when }) };
+  return { ...tag, game: m.game, title: String(m.title || GAMES[m.game].name).slice(0, 16), limit: m.limit, rule: m.rule, time: Math.min(MAXTIME, Math.max(0, int(m.time || 0))), wins, no: int(m.no || 1), closed: !!m.closed, dealer: ids.includes(m.dealer) ? m.dealer : ids[0], seat: seat(m.seat), cw: !!m.cw, size, players, rounds };
 }
 function load(text) {
+  try { const all = JSON.parse(text).history; if (Array.isArray(all)) { restore(all); render(true); return; } } catch (e) {}
   let m; try { m = unpack(text); } catch (e) { msg = 'No se ha podido leer. Comprueba que es una partida guardada con este marcador.'; render(true); return; }
-  const put = () => { S.match = m; S.draft = null; S.screen = 'board'; msg = ''; did = 'cargar partida'; };
+  m.id ??= newCode(16);
+  const put = () => { keep(S.match); S.match = m; S.draft = null; S.screen = 'board'; msg = ''; did = 'cargar partida'; };
   if (ongoing()) confirmAsk('Hay una partida a medias. ¿Cambiarla por la que vas a cargar?', 'Sí, cargar', put, 'cargar partida'); else { put(); render(true); }
 }
 
@@ -486,24 +708,27 @@ function load(text) {
 let net = '', uid = '', fb = null, sent = '', pushing = 0, me = '';   // net: aviso de conexión; me: nombre destacado por quien mira
 const loaded = new Set(), linkOf = x => PAGE + '?ver=' + x.code, denied = e => /permission/i.test(e?.code || '');
 const script = src => loaded.has(src) ? null : new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = () => { loaded.add(src); ok(); }; t.onerror = () => { t.remove(); no(Error('sin conexión')); }; document.head.append(t); });
+async function signIn() {
+  if (uid) return;
+  const auth = firebase.auth(), user = await new Promise(ok => { const off = auth.onAuthStateChanged(u => { ok(u); setTimeout(() => off()); }); });
+  uid = (user || (await auth.signInAnonymously()).user).uid;
+}
 function cloud() {                          // Firebase solo se carga al compartir o al mirar
   return fb ??= (async () => {
-    for (const x of VER ? ['app', 'firestore'] : ['app', 'firestore', 'auth']) await script(SDK + x + '-compat.js');
+    for (const x of ['app', 'firestore', 'auth']) await script(SDK + x + '-compat.js');
     if (!firebase.apps.length) firebase.initializeApp(NUBE);
-    if (!VER) {
-      const auth = firebase.auth(), user = await new Promise(ok => { const off = auth.onAuthStateChanged(u => { ok(u); setTimeout(() => off()); }); });
-      uid = (user || (await auth.signInAnonymously()).user).uid;
-    }
+    if (!VER) await signIn();                // quien entra por el QR, solo si va a apuntar
     return firebase.firestore().collection('partidas');
   })().catch(e => { fb = null; throw e; });
 }
-function setNet(v) { if (net === v) return; net = v; if (S.screen === 'share') render(); }
+function setNet(v) { if (net === v) return; net = v; if (S.screen === 'share') render(); else if (shared()) refresh(); }
 function push() {                           // tras cada cambio; varios seguidos salen juntos
+  if (shared()) { soon(); return; }
   if (!S.share || !S.match || pack() === sent) return;
   clearTimeout(pushing); pushing = setTimeout(send, 300);
 }
 async function send() {
-  const to = S.share; if (!to || !S.match) return;
+  const to = S.share; if (!to || to.write || !S.match) return;
   const text = sent = pack(), slow = setTimeout(() => setNet('off'), 6000);   // sin cobertura, Firebase no da error: espera
   try {
     const all = await cloud(); if (S.share !== to) return;
@@ -521,15 +746,163 @@ async function send() {
 function tidy(all) {                        // borra lo que se dejó de compartir (S.old), también si entonces no había conexión
   (S.old || []).forEach(code => { const done = () => { S.old = S.old.filter(x => x !== code); save(); }; all.doc(code).delete().then(done, e => denied(e) && done()); });
 }
-function unshare() { if (!S.share) return; (S.old ??= []).push(S.share.code); S.share = null; sent = net = ''; clearTimeout(pushing); }
+function unshare() { if (!S.share) return; (S.old ??= []).push(S.share.code); S.share = null; sent = net = ''; clearTimeout(pushing); stopListen?.(); stopListen = stash = null; }
+/* Apuntar entre varios (S.share.write en el móvil principal; el campo «abierta» del documento, en los demás).
+   base es la última partida que consta en Firebase. Cada cambio se escribe solo si allí sigue estando base; si otro móvil
+   se ha adelantado, se une lo de los dos (merge) y, cuando es imposible, vale lo que llegó primero y se avisa.
+   Si el principal deja la partida, abierta = false: así nadie cambia una que él ya tiene a medias o terminada. */
+const PROTO = 1, MAIN = 'móvil principal';   // PROTO: subirlo si cambia lo que se envían, para que una versión antigua no lo estropee
+let room = null, iam = null, guestBase = '', busy = false, stash = null, stopListen = null;   // iam: quién apunta aquí; '' = solo mira
+const shared = () => VER ? !!room?.write : !!S.share?.write, writer = () => shared() && (!VER || !!iam);
+const base = () => VER ? guestBase : S.share?.base || '', setBase = t => { if (VER) guestBase = t; else if (S.share) S.share.base = t; };
+const canon = m => { try { return JSON.stringify(unmatch(JSON.parse(JSON.stringify(m)))); } catch (e) { return ''; } };
+const changed = () => { const t = S.match && canon(S.match); return !!t && t !== base(); };
+const need = () => VER ? writer() && changed() : shared() && (S.match ? changed() || !S.share.opened : !!S.share.opened);
+const soon = () => { if (!need() || busy) return; clearTimeout(pushing); pushing = setTimeout(flush, 150); };
+const netText = () => ({ wait: 'Conectando con los demás móviles…', off: 'Sin conexión. No se puede apuntar hasta recuperarla.', error: 'Firebase no ha dejado guardar los cambios.', old: `Esta versión es antigua. ${VER ? 'Vuelve a cargar la página' : 'Actualiza la app'} para seguir apuntando.`, shut: 'En pausa: el móvil principal ha salido de la partida. Se podrá apuntar cuando vuelva.' })[net] || net;
+function readBox(text) { const x = JSON.parse(text); if ((x.p || 0) > PROTO) throw Object.assign(Error('versión'), { code: 'old' }); return unmatch(x.match); }
+async function flush() {
+  clearTimeout(pushing); if (busy || !need()) return;
+  const to = S.share, on = !!S.match, text = on ? canon(S.match) : base(), slow = setTimeout(() => setNet('off'), 6000); let late = null, shut = false;
+  busy = true;
+  try {
+    const all = await cloud(), ref = all.doc(VER || to.code); if (VER) await signIn();
+    if (S.share !== to) return;
+    const until = Date.now() + DAY, hasta = firebase.firestore.Timestamp.fromMillis(until), datos = JSON.stringify({ app: 'marcador', v: 2, p: PROTO, match: JSON.parse(text) });
+    if (!VER && !to.live) await ref.set({ por: uid, hasta, datos, abierta: on });
+    else await all.firestore.runTransaction(async t => {
+      late = null; shut = false;
+      const d = await t.get(ref); if (!d.exists) throw Object.assign(Error('no existe'), { code: 'gone' });
+      const theirs = readBox(d.data().datos);
+      if (VER && !d.data().abierta) { shut = true; return; }
+      if (JSON.stringify(theirs) !== base()) { late = theirs; return; }
+      t.update(ref, VER ? { datos, hasta } : { datos, hasta, abierta: on });
+    });
+    if (S.share !== to) return;
+    clearTimeout(slow);
+    if (late) take(late); else if (shut) dropMine(); else {
+      setBase(text);
+      if (!VER) { const first = !to.live; Object.assign(to, { live: true, opened: on, until }); save(); if (first) { listen(); tidy(all); if (S.screen === 'share') render(true); } }
+    }
+    setNet(shut ? 'shut' : '');
+  } catch (e) {
+    if (S.share !== to) return;
+    if (e.code === 'gone') { if (!VER) lostShare(); }
+    else if (e.code === 'old') setNet('old');
+    else { setNet(denied(e) ? 'error' : 'off'); clearTimeout(pushing); pushing = setTimeout(flush, denied(e) ? 60000 : 8000); }
+    return;
+  } finally { clearTimeout(slow); busy = false; const x = stash; stash = null; if (x) onBox(x); }
+  soon();
+}
+function onBox(x) {                         // llega el documento, por un cambio propio o de otro móvil
+  if (busy) { stash = x; return; }
+  if (VER) room = { write: true, on: x.abierta };
+  let theirs; try { theirs = readBox(x.datos); } catch (e) { setNet(e.code === 'old' ? 'old' : 'error'); return; }
+  if (VER) { if (!x.abierta && base() && changed()) dropMine(); } else { S.share.until = x.hasta?.toMillis?.() ?? x.hasta; if (S.share.until < Date.now()) S.share.opened = !S.match; }   // caducada: al volver el principal, se renueva
+  take(theirs); net = VER && !x.abierta ? 'shut' : ''; refresh(); soon();
+}
+function dropMine() { S.match = JSON.parse(base()); S.draft = null; if (S.screen === 'entry') S.screen = 'board'; notice('El móvil principal ha salido de la partida. Lo último que has anotado no se ha guardado.'); }
+function lostShare() { unshare(); toast('La partida ya no se comparte.'); refresh(); }
+function listen() {                         // el principal también escucha
+  const to = S.share, slow = setTimeout(() => { if (S.share === to && net === 'wait') setNet('off'); }, 8000); stopListen?.(); stopListen = null;
+  cloud().then(all => { if (S.share !== to) return;
+    stopListen = all.doc(to.code).onSnapshot({ includeMetadataChanges: true }, d => {
+      if (S.share !== to) return;
+      if (d.metadata.fromCache) setNet('off'); else { clearTimeout(slow); if (d.exists) onBox(d.data()); else lostShare(); }
+    }, e => setNet(denied(e) ? 'error' : 'off'));
+  }, () => { if (S.share === to) { setNet('off'); setTimeout(() => { if (S.share === to) listen(); }, 15000); } });
+}
+function merge(old, mine, theirs) {         // null: no se puede unir
+  if (mine.id !== theirs.id || old.id !== theirs.id) return null;
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), out = { ...theirs }, b = old.rounds, m = mine.rounds, t = theirs.rounds, n = b.length;
+  if (same(t, b) || same(m, t)) out.rounds = m;
+  else if (!same(m, b)) {
+    if (m.length < n || t.length < n || (m.length > n && t.length > n)) return null;
+    out.rounds = [...(m.length > n ? m : t)];
+    for (let i = 0; i < n; i++) { if (same(m[i], b[i])) out.rounds[i] = t[i]; else if (same(t[i], b[i]) || same(m[i], t[i])) out.rounds[i] = m[i]; else return null; }
+  }
+  for (const k of Object.keys(mine)) {
+    if (k === 'rounds' || same(mine[k], old[k])) continue;
+    if (k === 'when') out.when = Math.max(mine.when, theirs.when || 0);
+    else if (same(theirs[k], old[k])) out[k] = mine[k];
+    else if (!same(mine[k], theirs[k]) && !['dealer', 'seat'].includes(k)) return null;   // quién reparte no es motivo para perder una ronda
+  }
+  return out;
+}
+const byName = x => !x ? 'Otro móvil' : x === MAIN ? 'El móvil principal' : x;
+function news(old, now) {                   // qué ha cambiado, para avisar
+  const n = old.rounds.length, k = old.rounds.findIndex((r, i) => now.rounds[i] && JSON.stringify(r) !== JSON.stringify(now.rounds[i]));
+  if (old.id !== now.id) return 'Ha empezado otra partida.';
+  if (now.rounds.length > n) return `${byName(now.rounds[n].by)} ha anotado ${theWord(now)} ${n + 1}.`;
+  if (now.rounds.length < n) return 'Se ha deshecho o borrado algo desde otro móvil.';
+  return k >= 0 ? `${byName(now.rounds[k].fix)} ha corregido ${theWord(now)} ${k + 1}.` : '';
+}
+function settle(m) {                        // cambio de otro móvil en una partida que aquí ya no está abierta
+  const x = Object.values(S.parked).find(x => x.match.id === m.id);
+  if (x) { x.past.push({ m: JSON.stringify(x.match), what: 'lo hecho desde otro móvil', far: true }); x.match = m; } else keep(m);
+}
+function take(theirs) {
+  const t = JSON.stringify(theirs), b = base(); if (t === b) return;
+  if (!VER && S.match?.id !== theirs.id) { settle(theirs); setBase(t); save(); return; }
+  track('cambiar un nombre');
+  const mine = S.match ? canon(S.match) : '', old = b && JSON.parse(b), was = mine && JSON.parse(mine); setBase(t);
+  if (mine === t) return;
+  let next = theirs, lost = '';
+  if (mine && mine !== b && old) { next = merge(old, was, theirs); if (!next) { next = theirs; lost = `${news(old, theirs) || 'La partida ha cambiado desde otro móvil.'} Lo tuyo no se ha guardado.`; } }
+  const said = was ? news(was, next) : '', d = S.draft;
+  if (!VER) {                               // lo de los demás también se puede deshacer, en su orden
+    if (lost) S.past.pop();
+    S.past.push({ m: lost ? b : known, what: said ? said.slice(0, -1) : 'un cambio de otro móvil', far: true }); S.past = S.past.slice(-40); S.future = [];
+  }
+  S.match = next; known = JSON.stringify(next);
+  if (d) {                                  // estaba anotando o corrigiendo algo que acaba de cambiar
+    const ids = x => status(x).active.join();
+    const stale = was.id !== next.id || (d.k == null ? next.rounds.length !== (d.n ?? next.rounds.length) || ids(was) !== ids(next) : JSON.stringify(next.rounds[d.k]) !== JSON.stringify(was.rounds[d.k]));
+    if (stale) { lost = `${said || 'La partida ha cambiado desde otro móvil.'} Lo que estabas anotando no se ha guardado.`; S.draft = null; S.screen = 'board'; }
+  }
+  follow(was, lost ? false : changed());
+  if (S.screen === 'watch') S.screen = iam == null ? 'ident' : 'board';
+  if (ask.open && !ask.dataset.info) { ask.close(); lost ||= `${said || 'La partida ha cambiado desde otro móvil.'} Vuelve a intentarlo.`; }
+  if (lost) notice(lost); else if (said && was) toast(said);
+  refresh();
+}
+function notice(text) { confirmAsk(text, 'Ver las rondas', () => { S.screen = 'rounds'; }, '', 'Vale'); ask.dataset.info = '1'; }
+function refresh() {                           // vuelve a pintar sin quitar el teclado a quien esté escribiendo
+  if (!['watch', 'ident', 'board', 'rounds', 'entry', 'players', 'timer', 'pace', 'share'].includes(S.screen)) { save(); return; }
+  if (hold) drop(false);
+  const a = document.activeElement, id = app.contains(a) && a.matches('input') && a.id, at = id && a.selectionStart; render();
+  if (id && $(id)) { $(id).focus({ preventScroll: true }); try { $(id).setSelectionRange(at, at); } catch (e) {} }
+}
+const remember = () => { try { localStorage.setItem('taitantos-yo', JSON.stringify({ code: VER, me, iam, spot })); } catch (e) {} };
+/* Quien apunta sigue siendo la misma persona aunque el principal le cambie el nombre, el sitio o el equipo.
+   spot = { m: partida, id, seat }: su silla la última vez. Si ya no está en la partida, se le vuelve a preguntar. */
+const OTHER = 'otra persona';
+let spot = null;
+const chairs = m => seats(m).filter(x => !x.p.gone), called = x => person(x.p, x.seat);
+function sit(x) { iam = called(x); spot = { m: S.match.id, id: x.id, seat: x.seat }; }
+function follow(was, pending) {
+  if (!VER || !iam || iam === OTHER) return;
+  const here = chairs(S.match), at = (m, id, seat) => m && chairs(m).find(x => x.id === id && x.seat === seat);
+  const before = was && was.id === S.match.id ? was : null, mine = spot?.m === S.match.id ? at(S.match, spot.id, spot.seat) : null, named = here.filter(x => called(x) === iam);
+  // cambió de silla si su nombre aparece donde antes había otro; si no, sigue en la suya, se llame como se llame ahora
+  const moved = before && named.find(x => { const y = at(before, x.id, x.seat); return !y || called(y) !== iam; });
+  const x = mine && called(mine) === iam ? mine : moved || (before && mine) || named[0] || mine;
+  if (!x) { if (pending) return; iam = spot = null; me = ''; S.draft = null; S.screen = 'ident'; remember(); return; }
+  const old = was && spot?.m === was.id ? at(was, spot.id, spot.seat) : null;
+  if (old ? me === nm(old.p) : me && !S.match.players.some(p => nm(p) === me)) me = nm(x.p);   // sin tocar lo que haya elegido destacar
+  sit(x); remember();
+}
+const LOCK = ['round', 'edit', 'next', 'won', 'won2', 'chin', 'drop', 'players', 'pace', 'deal', 'undo', 'redo', 'again', 'zero', 'quit', 'park'];   // sin conexión no se tocan
+const locked = act => net && shared() && LOCK.includes(act) && (toast(netText()), true);
 function watch() {
-  try { const x = JSON.parse(localStorage.getItem('taitantos-yo')); if (x.code === VER) me = x.me; } catch (e) {}
+  try { const x = JSON.parse(localStorage.getItem('taitantos-yo')); if (x.code === VER) { me = x.me || ''; iam = x.iam ?? null; spot = x.spot || null; } } catch (e) {}
   const gone = text => { S.match = null; S.screen = 'watch'; net = text; render(); };
   cloud().then(all => all.doc(VER).onSnapshot({ includeMetadataChanges: true }, d => {
     const cache = d.metadata.fromCache;
     if (!d.exists) { if (!cache) gone('Esta partida ya no se comparte.'); return; }
-    let m; try { m = unpack(d.data().datos); } catch (e) { gone('No se ha podido leer la partida.'); return; }
-    S.match = m; S.screen = 'board'; net = cache ? 'Sin conexión. Se pondrá al día al recuperarla.' : ''; render();
+    if ('abierta' in d.data()) { if (cache) { room ??= { write: true, on: false }; setNet('off'); } else onBox(d.data()); return; }
+    room = null; let m; try { m = unpack(d.data().datos); } catch (e) { gone('No se ha podido leer la partida.'); return; }
+    S.match = m; if (S.screen !== 'rounds') S.screen = 'board'; net = cache ? 'Sin conexión. Se pondrá al día al recuperarla.' : ''; render();
   }, e => gone(denied(e) ? 'El enlace ha caducado.' : 'No se ha podido conectar.')), () => gone('No se ha podido conectar. Comprueba que tienes internet.'));
 }
 
@@ -566,11 +939,24 @@ const qrSvg = text => `<svg class="qr" viewBox="0 0 45 45" shape-rendering="cris
 
 const WHAT = { zero: 'poner a cero', deal: 'cambiar quién reparte', deals: 'cambiar quién reparte', seat: 'cambiar de sitio', flip: 'cambiar el sentido del turno', pause: 'la pausa', add: 'añadir jugador', del: 'quitar jugador', start: 'empezar partida', drop: 'borrar ronda', again: 'empezar otra partida', quit: 'terminar la partida' };
 const actions = {
-  undo() { travel(S.past, S.future, 'Deshecho'); return true; },
+  undo() {
+    const x = S.past[S.past.length - 1], go = () => { travel(S.past, S.future, 'Deshecho'); };
+    if (x?.far) confirmAsk(`Esto se hizo desde otro móvil: ${x.what}. ¿Deshacerlo?`, 'Sí, deshacer', go, ''); else { go(); return true; }
+  },
   redo() { travel(S.future, S.past, 'Rehecho'); return true; },
   game(v) { cleanLimit(); S.setup.game = v; },
   lim(v) { const o = cleanLimit(); o.limit = Math.min(99999, Math.max(1, o.limit === 1 && +v === 10 ? 10 : o.limit + +v)); },
   rule(v) { options().rule = v; },
+  pace() { paceFrom = S.screen === 'timer' ? 'timer' : 'board'; S.screen = 'pace'; return true; },
+  paced() { S.screen = paceFrom; did = 'cambiar el tiempo'; return true; },
+  timeOff() { timed().time = 0; },
+  timeOn() { const o = timed(); o.time ||= S.setup.opts[S.match?.game]?.time || 120; },
+  time(v) { const o = timed(); o.time = Math.min(MAXTIME, Math.max(Math.min(30, o.time), o.time + +v)); },
+  timer() { S.screen = 'timer'; return true; },
+  goTime() { unmute(); clock.end = Date.now() + clock.left; },
+  pauseTime() { stopTime(); },
+  nextTurn() { unmute(); setTurn(turnAfter(), true); },
+  other() { setTurn(turnAfter(), false); },
   team(v) {                                  // reagrupa los nombres ya escritos, respetando el orden de la mesa
     const s = S.setup, size = +v; if (size === (s.size || 1)) return;
     const was = dealer(s), deals = was ? written(was).trim() : '';
@@ -621,9 +1007,22 @@ const actions = {
     if (!m || !played(m, p.id)) { if (m && m.dealer === p.id) m.dealer = list[(at + 1) % list.length].id; list.splice(at, 1); if (m?.wins) delete m.wins[p.id]; open = null; return; }
     confirmAsk(`¿Quitar a ${nm(p)} de la partida? No podrá volver con sus puntos. Si solo descansa, usa Pausar.`, 'Sí, quitar', () => { p.gone = true; open = null; return false; }, WHAT.del);
   },
+  park() {
+    const m = S.match, k = slot(m.game, m.title);
+    if (!m.rounds.length && !(m.no > 1)) { toSetup(m); swapMatch(); return true; }   // sin empezar: no hay nada que guardar
+    const put = () => { const x = { match: m, past: S.past, future: S.future, sorted: S.sorted }; keep(S.parked[k]?.match); toSetup(m); swapMatch(); S.parked[k] = x; toast('Partida a medias. La tienes arriba para seguir.'); };
+    if (S.parked[k]) confirmAsk(`Ya hay otra partida de ${m.title} a medias (${where(S.parked[k].match)}). ¿Dejar esta en su lugar? La otra pasará a «Partidas terminadas».`, 'Sí, cambiar', put); else { put(); return true; }
+  },
+  fold() { unfolded = !unfolded; },
+  resume(k) { const x = S.parked[k]; delete S.parked[k]; swapMatch(x); S.screen = 'board'; return true; },
   start() {
+    const title = (options().name || '').trim() || GAMES[S.setup.game].name, k = slot(S.setup.game, title), x = S.parked[k];
+    if (!x) return actions.begin();
+    confirmAsk(`Tenéis una partida de ${title} a medias (${where(x.match)}). Si empezáis otra, esa pasa a «Partidas terminadas», sin acabar.`, 'Seguir', () => { actions.resume(k); }, '', 'Empezar otra', () => { keep(x.match); seriesOf(x.match); delete S.parked[k]; actions.begin(); did = WHAT.start; });
+  },
+  begin() {
     const o = cleanLimit(), s = S.setup; open = null;
-    S.match = { game: s.game, title: (o.name || '').trim() || GAMES[s.game].name, limit: o.limit, rule: o.rule, wins: {}, no: 1, closed: false, rounds: [], players: s.players.filter(p => !p.paused).map(p => ({ id: p.id, name: p.members ? '' : nm(p), ...(p.members && { members: [...p.members] }), paused: false, at: 0, join: 0 })) };
+    S.match = { game: s.game, title: (o.name || '').trim() || GAMES[s.game].name, limit: o.limit, rule: o.rule, time: o.time || 0, id: newCode(16), when: Date.now(), wins: {}, no: 1, closed: false, rounds: [], players: s.players.filter(p => !p.paused).map(p => ({ id: p.id, name: p.members ? '' : nm(p), ...(p.members && { members: [...p.members] }), paused: false, at: 0, join: 0 })) };
     const m = S.match; m.size = s.size || 1; m.cw = !!s.cw; setDealer(m, dealer(s));
     if (s.series && s.series.key === seriesKey(m)) {
       const left = [...s.series.wins]; m.no = s.series.no;
@@ -632,13 +1031,14 @@ const actions = {
     }
     S.screen = 'board'; return true;
   },
+  rounds() { S.screen = 'rounds'; return true; },
   players() { S.screen = 'players'; open = null; return true; },
   board() { S.screen = 'board'; open = null; msg = ''; return true; },
   home() { S.screen = 'setup'; msg = ''; return true; },
   io() { S.screen = 'io'; open = null; msg = ''; return true; },
   round() {
     const ids = status(S.match).active, vals = {}; ids.forEach(i => vals[i] = '');
-    S.draft = { k: null, ids, vals, absent: [], chin: null, cur: ids[0], fresh: true }; S.screen = 'entry'; return true;
+    S.draft = { k: null, ids, vals, absent: [], chin: null, cur: ids[0], fresh: true, n: S.match.rounds.length }; S.screen = 'entry'; return true;
   },
   edit(v) {
     const m = S.match, k = +v, r = m.rounds[k], out = status(m, k).out, vals = {};
@@ -651,29 +1051,20 @@ const actions = {
       const k = S.draft.k, m = S.match, [r] = m.rounds.splice(k, 1);
       if (k === m.rounds.length && r.deal) setDealer(m, { id: r.deal, seat: r.seat || 0 });   // al borrar la última, vuelve a repartir el mismo
       S.match.players.forEach(p => { if (p.at > k) p.at--; });
-      S.draft = null; S.screen = 'board';
+      S.draft = null; S.screen = 'rounds';
     }, WHAT.drop);
   },
   again() {
-    const m = S.match; if (m.rule !== 'out') setDealer(m, dealer(m)); m.wins = tally(m, status(m)); m.no = (m.no || 1) + 1; m.closed = false; m.rounds = [];
+    const m = S.match; keep(m); m.id = newCode(16); m.when = Date.now(); if (m.rule !== 'out') setDealer(m, dealer(m)); m.wins = tally(m, status(m)); m.no = (m.no || 1) + 1; m.closed = false; m.rounds = [];
     m.players.forEach(p => { if (p.gone) delete m.wins[p.id]; });
     m.players = m.players.filter(p => !p.gone); m.players.forEach(p => { p.at = 0; p.join = 0; }); return true;
   },
   quit() {
     const m = S.match;
     if (FREE.includes(m.rule) && m.rounds.length && !m.closed) { m.closed = true; return true; }
-    const end = () => {                      // los nombres y las partidas ganadas quedan listos para la siguiente
-      const st = status(m), w = tally(m, st);
-      S.setup.series = { key: seriesKey(m), no: (m.no || 1) + (st.winners.length ? 1 : 0), wins: m.players.filter(p => !p.gone).map(p => [sameAs(p), w[p.id] || 0]) };
-      const all = [...S.match.players.filter(p => !p.gone), ...S.setup.players.filter(p => p.paused && (S.setup.size || 1) === (S.match.size || 1) && !S.match.players.some(q => nm(q) === nm(p)))].slice(0, MAX);
-      S.setup.players = all.map((p, i) => ({ id: i + 1, name: /^Jugador \d+$/.test(p.name) ? '' : p.name, ...(p.members && { members: p.members }), paused: p.paused }));
-      S.setup.size = m.size || 1; S.setup.cw = !!m.cw; S.setup.seat = m.seat || 0;
-      S.setup.dealer = all.findIndex(p => p.id === m.dealer && m.players.includes(p)) + 1;
-      while (S.setup.players.length < 2) S.setup.players.push(newPlayer(S.setup.players, S.setup.size));
-      S.match = null; S.screen = 'setup'; open = null;
-    };
+    const end = () => { const ok = keep(m); seriesOf(m); toSetup(m); if (ok) toast('Guardada en «Partidas terminadas»'); };
     if (!m.rounds.length || status(m).winners.length) { end(); return true; }
-    confirmAsk('¿Terminar la partida sin acabarla?', 'Sí, terminar', end, WHAT.quit);
+    confirmAsk('¿Terminar la partida sin acabarla? Quedará en «Partidas terminadas».', 'Sí, terminar', end, WHAT.quit);
   },
   who(v) { go(+v); },
   key(k) {
@@ -699,7 +1090,7 @@ const actions = {
     S.match.wins = {}; S.match.no = 1;
   },
   sort() { S.sorted = !S.sorted; return true; },
-  cancel() { S.draft = null; S.screen = 'board'; return true; },
+  cancel() { S.screen = S.draft?.k != null ? 'rounds' : 'board'; S.draft = null; return true; },
   next() {
     const d = S.draft;
     const need = i => toast(`Faltan los puntos de ${nm(S.match.players.find(p => p.id === i))}. Si no tiene, pulsa 0.`);
@@ -716,21 +1107,40 @@ const actions = {
     saveRound(); return true;
   },
   toFile() {
-    const t = new Date(), z = n => String(n).padStart(2, '0'), a = document.createElement('a');
-    const name = `${S.match.game}-${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}.json`;
-    if (window.App) { App.save(name, pack()); return; }   // en la APK, Android pregunta dónde guardarlo
-    a.href = URL.createObjectURL(new Blob([pack()], { type: 'application/json' })); a.download = name;
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    msg = `Busca «${name}» en Descargas. Si no aparece, usa «Copiar como texto».`; return true;
+    return saveFile(S.match.game, pack());
+  },
+  histFile() { return saveFile('partidas-terminadas', JSON.stringify({ app: 'marcador', v: 2, history: ended() })); },
+  history() { S.screen = 'history'; msg = ''; shown = 10; return true; },
+  older() { shown += 20; },
+  old(v) { seen = v; oldRounds = false; S.screen = 'old'; return true; },
+  oldList() { S.screen = 'history'; msg = ''; return true; },
+  oldRounds() { oldRounds = !oldRounds; },
+  oldOpen() {                                // mientras está abierta no sale en la lista; al salir, se pone al día
+    const m = JSON.parse(JSON.stringify(hist.find(x => x.id === seen))); m.closed = false;
+    aside(); swapMatch({ match: m }); S.screen = 'board'; return true;
+  },
+  oldAgain() {                               // nombres, equipos, mesa y ajustes, listos en la pantalla inicial
+    const m = hist.find(x => x.id === seen);
+    if (S.match) { aside(); swapMatch(); }
+    S.setup.players = []; S.setup.bench = []; toSetup(m);
+    S.setup.game = m.game; S.setup.opts[m.game] = { limit: m.limit, rule: m.rule, name: m.title === GAMES[m.game].name ? '' : m.title, time: m.time || 0 };
+    toast('Jugadores y ajustes listos. Pulsa «Empezar».'); return true;
+  },
+  forget() {
+    const m = hist.find(x => x.id === seen);
+    confirmAsk(`¿Borrar esta partida de ${m.title} del ${day(m)}? No se podrá recuperar.`, 'Sí, borrar', () => { readHist(); writeHist(hist.filter(x => x.id !== seen)); S.screen = 'history'; msg = ''; }, '');
   },
   share() { S.screen = 'share'; return true; },
-  shareOn() {
-    const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    S.share = { code: [...crypto.getRandomValues(new Uint32Array(22))].map(x => abc[x % 62]).join(''), until: Date.now() + DAY }; return true;
+  shareOn(v) {
+    S.share = { code: newCode(22), until: Date.now() + DAY, ...(v === 'write' && { write: true, base: '', opened: false }) }; return true;
   },
-  shareOff() { confirmAsk('¿Dejar de compartir? Los demás dejarán de ver la partida.', 'Sí, dejar', () => { unshare(); cloud().then(tidy, () => {}); }); },
+  shareOff() { confirmAsk('¿Dejar de compartir? Los demás dejarán de ver la partida.' + (shared() && net ? ' Si han anotado algo mientras no había conexión, no llegará aquí.' : ''), 'Sí, dejar', () => { unshare(); cloud().then(tidy, () => {}); }); },
   copyLink() { copyText(linkOf(S.share), ok => toast(ok ? 'Enlace copiado' : 'Este navegador no deja copiar')); },
-  me(v) { me = me === v ? '' : v; try { localStorage.setItem('taitantos-yo', JSON.stringify({ code: VER, me })); } catch (e) {} },
+  me(v) { me = me === v ? '' : v; try { remember(); } catch (e) {} },
+  ident() { S.screen = 'ident'; return true; },
+  iam(v) {                                   // con quién se firma lo que se apunte aquí
+    const x = chairs(S.match).find(x => called(x) === v); iam = v; spot = null; if (x) { sit(x); me = nm(x.p); } remember(); S.screen = 'board'; return true;
+  },
   reload() { location.reload(); },
   check() {                                  // compara con la página publicada; solo se conecta al pulsarlo
     const say = t => { const p = $('fresh'); if (p) p.textContent = t; }; say('Comprobando…');
@@ -750,8 +1160,9 @@ const actions = {
 
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-do]'); if (!b || b.disabled) return;
+  const act = b.dataset.do, v = b.dataset.v; if (locked(act)) return;
   track('cambiar un nombre');                 // lo escrito a mano cuenta como un solo paso
-  const act = b.dataset.do, v = b.dataset.v; did = '';
+  did = '';
   const top = actions[act](v); did ||= WHAT[act] || '';
   if (top === 'done') return;                // la acción ya ha pintado la pantalla
   render(top);
@@ -767,8 +1178,18 @@ app.addEventListener('input', e => {
   }
   if (t.id === 'gname') options().name = t.value;
   if (t.id === 'limit') options().limit = t.value = t.value.replace(/\D/g, '');
+  if (/^t(min|sec)$/.test(t.id)) {           // 0 min y 90 s valen por 1:30; vacío o a cero, se queda el que había
+    t.value = t.value.replace(/\D/g, ''); const n = num($('tmin').value) * 60 + num($('tsec').value);
+    if (n) timed().time = Math.min(MAXTIME, Math.max(5, n));
+  }
   if (t.dataset.join) { t.value = t.value.replace(/\D/g, ''); seated().find(p => p.id === +t.dataset.join).join = Math.min(num(t.value), S.match.limit); }
   save();
+});
+const isTime = t => /^t(min|sec)$/.test(t?.id || '');
+app.addEventListener('focusin', e => { if (isTime(e.target)) setTimeout(() => { if (document.activeElement === e.target) e.target.select(); }); });   // al tocar, se escribe encima
+app.addEventListener('focusout', e => {      // al salir de las dos casillas, se ve el tiempo tal como queda
+  if (!isTime(e.target) || isTime(e.relatedTarget) || !$('tmin')) return;
+  const n = timed().time; $('tmin').value = Math.floor(n / 60); $('tsec').value = String(n % 60).padStart(2, '0');
 });
 /* Reordenar arrastrando: con el dedo, mantener pulsado; con el ratón, basta con mover.
    Se mueven las demás fichas alrededor de la arrastrada, que nunca sale del documento (si no, se perdería el toque). */
@@ -832,11 +1253,12 @@ addEventListener('pointercancel', e => { if (hold && e.pointerId === hold.id) dr
 document.addEventListener('touchmove', e => { if (hold?.on) e.preventDefault(); }, { passive: false });
 app.addEventListener('contextmenu', e => { if (e.target.closest('[data-card],[data-seat]') && !e.target.closest('input')) e.preventDefault(); });
 app.addEventListener('click', e => { if (Date.now() - dragged < 300) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-$('file').addEventListener('change', async e => { const f = e.target.files[0]; if (f) load(f.size < 1e6 ? await f.text() : ''); });
+$('file').addEventListener('change', async e => { const f = e.target.files[0]; if (f) load(f.size < 3e7 ? await f.text() : ''); });
 addEventListener('keydown', e => {
   if (ask.open) return;
-  if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && !e.target.closest?.('input,textarea') && /board|players|setup/.test(S.screen)) {
-    e.preventDefault(); track('cambiar un nombre'); actions[/y/i.test(e.key) || e.shiftKey ? 'redo' : 'undo'](); render(true); return;
+  if (e.key === 'Enter' && isTime(e.target)) { e.preventDefault(); e.target.id === 'tmin' ? $('tsec').focus() : e.target.blur(); return; }
+  if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && !e.target.closest?.('input,textarea') && /board|players|rounds|setup/.test(S.screen)) {
+    e.preventDefault(); if (locked('undo')) return; track('cambiar un nombre'); actions[/y/i.test(e.key) || e.shiftKey ? 'redo' : 'undo'](); render(true); return;
   }
   if (open && (e.key === 'Escape' || e.key === 'Enter' && e.target.dataset?.join)) { e.preventDefault(); track('cambiar un nombre'); open = null; moving = false; render(); return; }
   if (e.key === 'Enter' && e.target.dataset?.name) {
@@ -850,12 +1272,11 @@ addEventListener('keydown', e => {
     if (k) { e.preventDefault(); actions.key(k); render(); }
   }
 });
-$('askNo').onclick = () => ask.close();
 
 /* Solo en la APK: respuesta al guardar y botón «atrás» del móvil (devuelve false si no hay a dónde volver) */
 window.appSaved = r => {
-  if (r === 'cancel' || S.screen !== 'io') return;
-  msg = r === 'ok' ? 'Partida guardada.' : 'No se ha podido guardar. Prueba con «Copiar como texto».'; render(true);
+  if (r === 'cancel' || !['io', 'history'].includes(S.screen)) return;
+  const one = S.screen === 'io'; msg = r === 'ok' ? (one ? 'Partida guardada.' : 'Copia guardada.') : 'No se ha podido guardar.' + (one ? ' Prueba con «Copiar como texto».' : ''); render(true);
 };
 window.appBack = () => {
   track('cambiar un nombre');
@@ -864,13 +1285,17 @@ window.appBack = () => {
   else if (S.screen === 'entry') {
     const leave = () => { actions.cancel(); };
     if (S.draft.k != null || Object.values(S.draft.vals).some(filled)) confirmAsk('¿Salir sin guardar?', 'Sí, salir', leave); else { leave(); render(true); }
-  } else if (['players', 'io', 'share'].includes(S.screen)) { actions[S.match ? 'board' : 'home'](); render(true); }
+  } else if (S.screen === 'old') { actions.oldList(); render(true); }
+  else if (S.screen === 'pace') { actions.paced(); render(true); }
+  else if (['players', 'rounds', 'io', 'share', 'timer', 'history'].includes(S.screen)) { actions[S.match ? 'board' : 'home'](); render(true); }
   else return false;
   return true;
 };
-if (S.share && (!NUBE || S.share.until < Date.now())) unshare();
+if (!VER) { tagAll(); readHist(); }
+if (S.share && (!NUBE || (!S.share.write && S.share.until < Date.now()))) unshare();
+if (S.share?.write) { net = 'wait'; if (S.share.live) listen(); }
 if (S.screen === 'share' && !NUBE) S.screen = S.match ? 'board' : 'setup';
-addEventListener('online', () => { if (S.share && net) send(); });
+addEventListener('online', () => { if (shared()) flush(); else if (S.share && net) send(); });
 render();
 if (VER) watch();
 }
