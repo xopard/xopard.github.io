@@ -143,7 +143,7 @@ dialog::backdrop{background:#000a}dialog p{margin:0 0 18px;font-size:24px}
 <dialog id="ask"><p id="askText"></p><div class="two"><button id="askNo">No</button><button id="askYes" class="main" style="min-height:56px;font-size:20px"></button></div></dialog>
 <script>
 {
-const APP = { v: '014', date: '30-12-2026' };   // la leen también crear-apk.ps1 y «Comprobar si hay una nueva», en la página publicada
+const APP = { v: '015', date: '30-12-2026' };   // la leen también crear-apk.ps1 y «Comprobar si hay una nueva», en la página publicada
 /* Reglas al llegar al límite:
    're'  quien lo SUPERA vuelve con el total más alto de los que no se han pasado en esa ronda;
          gana quien sea el único que no se pasa.
@@ -755,6 +755,7 @@ function unshare() { if (!S.share) return; (S.old ??= []).push(S.share.code); S.
    se ha adelantado, se une lo de los dos (merge) y, cuando es imposible, vale lo que llegó primero y se avisa.
    Si el principal deja la partida o la bloquea (S.share.lock), abierta = false y Firebase no deja escribir a los demás. */
 const PROTO = 1, MAIN = 'móvil principal';   // PROTO: subirlo si cambia lo que se envían, para que una versión antigua no lo estropee
+let lastN = 0;   // número del último cambio visto: Firebase puede repetir copias atrasadas, y esas no cuentan
 let room = null, iam = null, guestBase = '', busy = false, stash = null, stopListen = null;   // iam: quién apunta aquí; '' = solo mira
 const shared = () => VER ? !!room?.write : !!S.share?.write, writer = () => shared() && (!VER || !!iam && !room.lock);
 const base = () => VER ? guestBase : S.share?.base || '', setBase = t => { if (VER) guestBase = t; else if (S.share) S.share.base = t; };
@@ -764,26 +765,26 @@ const need = () => VER ? writer() && changed() : shared() && (S.match ? changed(
 const soon = () => { if (!need() || busy || S.screen === 'pace') return; clearTimeout(pushing); pushing = setTimeout(flush, document.activeElement?.matches('#name,#join') ? 1000 : 150); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && shared()) flush(); });
 const netText = () => ({ wait: 'Conectando con los demás móviles…', off: 'Sin conexión. No se puede apuntar hasta recuperarla.', error: 'Firebase no ha dejado guardar los cambios.', old: `Esta versión es antigua. ${VER ? 'Vuelve a cargar la página' : 'Actualiza la app'} para seguir apuntando.`, shut: 'En pausa: el móvil principal ha salido de la partida. Se podrá apuntar cuando vuelva.', lock: 'El móvil principal ha bloqueado los cambios. De momento, solo puedes mirar.' })[net] || net;
-function readBox(text) { const x = JSON.parse(text); if ((x.p || 0) > PROTO) throw Object.assign(Error('versión'), { code: 'old' }); return { m: unmatch(x.match), by: typeof x.by === 'string' ? x.by.slice(0, 24) : '', lock: !!x.lock }; }
+function readBox(text) { const x = JSON.parse(text); if ((x.p || 0) > PROTO) throw Object.assign(Error('versión'), { code: 'old' }); return { m: unmatch(x.match), by: typeof x.by === 'string' ? x.by.slice(0, 24) : '', lock: !!x.lock, n: Number.isInteger(x.n) && x.n > 0 ? x.n : 0 }; }
 async function flush() {
   clearTimeout(pushing); if (busy || !need()) return;
-  const to = S.share, on = !!S.match && !to?.lock, text = S.match ? canon(S.match) : base(), slow = setTimeout(() => setNet('off'), 6000); let late = null, shut = false;
+  const to = S.share, on = !!S.match && !to?.lock, text = S.match ? canon(S.match) : base(), slow = setTimeout(() => setNet('off'), 6000); let late = null, shut = false, num = 1;
   busy = true;
   try {
     const all = await cloud(), ref = all.doc(VER || to.code); if (VER) await signIn();
     if (S.share !== to) return;
-    const until = Date.now() + DAY, hasta = firebase.firestore.Timestamp.fromMillis(until), datos = JSON.stringify({ app: 'marcador', v: 2, p: PROTO, by: VER ? iam : MAIN, ...(to?.lock && { lock: true }), match: JSON.parse(text) });
-    if (!VER && !to.live) await ref.set({ por: uid, hasta, datos, abierta: on });
+    const until = Date.now() + DAY, hasta = firebase.firestore.Timestamp.fromMillis(until), datos = n => JSON.stringify({ app: 'marcador', v: 2, p: PROTO, n, by: VER ? iam : MAIN, ...(to?.lock && { lock: true }), match: JSON.parse(text) });
+    if (!VER && !to.live) await ref.set({ por: uid, hasta, datos: datos(num), abierta: on });
     else await all.firestore.runTransaction(async t => {
       late = null; shut = false;
       const d = await t.get(ref); if (!d.exists) throw Object.assign(Error('no existe'), { code: 'gone' });
-      const box = readBox(d.data().datos);
+      const box = readBox(d.data().datos); num = box.n;
       if (VER && !d.data().abierta) { shut = true; room = { write: true, on: false, lock: box.lock }; return; }
       if (JSON.stringify(box.m) !== base()) { late = box; return; }
-      t.update(ref, VER ? { datos, hasta } : { datos, hasta, abierta: on });
+      num++; t.update(ref, { datos: datos(num), hasta, ...(!VER && { abierta: on }) });
     });
     if (S.share !== to) return;
-    clearTimeout(slow);
+    clearTimeout(slow); lastN = num;
     if (late) take(late.m, late.by); else if (shut) dropMine(); else {
       const was = iam; if (VER) follow(JSON.parse(base()), true);
       setBase(text); if (was !== iam) refresh();
@@ -801,8 +802,9 @@ async function flush() {
 }
 function onBox(x) {                         // llega el documento, por un cambio propio o de otro móvil
   if (busy) { stash = x; return; }
-  if (VER) room = { write: true, on: x.abierta };
-  let box; try { box = readBox(x.datos); } catch (e) { setNet(e.code === 'old' ? 'old' : 'error'); return; }
+  let box; try { box = readBox(x.datos); } catch (e) { if (VER) room = { write: true, on: x.abierta }; setNet(e.code === 'old' ? 'old' : 'error'); return; }
+  if (box.n && box.n < lastN) return;
+  lastN = box.n; if (VER) room = { write: true, on: x.abierta };
   if (VER) {
     room.lock = !x.abierta && box.lock;
     if (!x.abierta && base() && changed()) dropMine();
@@ -814,7 +816,7 @@ const shutWhy = () => room?.lock ? 'lock' : 'shut';
 function dropMine() { S.match = JSON.parse(base()); S.draft = null; open = null; if (['entry', 'players', 'pace'].includes(S.screen)) S.screen = 'board'; notice(`El móvil principal ${room?.lock ? 'ha bloqueado los cambios' : 'ha salido de la partida'}. Lo último que has hecho no se ha guardado.`); }
 function lostShare() { unshare(); toast('La partida ya no se comparte.'); refresh(); }
 function listen() {                         // el principal también escucha
-  const to = S.share, slow = setTimeout(() => { if (S.share === to && net === 'wait') setNet('off'); }, 8000); stopListen?.(); stopListen = null;
+  lastN = 0; const to = S.share, slow = setTimeout(() => { if (S.share === to && net === 'wait') setNet('off'); }, 8000); stopListen?.(); stopListen = null;
   cloud().then(all => { if (S.share !== to) return;
     stopListen = all.doc(to.code).onSnapshot({ includeMetadataChanges: true }, d => {
       if (S.share !== to) return;
