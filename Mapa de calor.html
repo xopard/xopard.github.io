@@ -736,11 +736,13 @@ input[type=color] { width: 40px; height: 28px; padding: 1px; background: var(--p
 #orden { min-width: 0; }
 #sentidoOrden { flex: none; }
 #lista { margin-top: 8px; border-top: 1px solid var(--borde); }
-.ruta { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--borde); }
+.ruta { display: grid; grid-template-columns: 16px minmax(0, 1fr) 30px; gap: 2px 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--borde); }
 .ruta input { margin-top: 3px; }
 .ruta button { display: block; width: 100%; min-width: 0; padding: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
 .ruta button:hover { color: var(--acento); }
 .ruta .meta { grid-column: 2; color: var(--suave); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ruta .gota { grid-column: 3; grid-row: 1 / span 2; align-self: center; display: flex; align-items: center; justify-content: center; height: 30px; border-radius: 6px; color: var(--suave); }
+.ruta .gota:hover { background: var(--sel); }
 .ruta.sel { background: var(--sel); }
 .ruta.apagada button { color: var(--suave); }
 .vacio { padding: 12px 0; color: var(--suave); }
@@ -844,6 +846,7 @@ main { grid-area: mapa; position: relative; min-height: 0; min-width: 0; isolati
 #sinRutas p { margin: 0 0 10px; }
 #sinRutas .nota { margin: 10px 0 0; }
 #borrarRutas { margin-top: 10px; }
+#susLista { margin: 8px 0; padding-left: 18px; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; }
 
 /* Móvil: barra de secciones bajo el mapa; se abre una sección cada vez y el resto de la pantalla es mapa */
 #pestanas { display: none; }
@@ -869,7 +872,8 @@ main { grid-area: mapa; position: relative; min-height: 0; min-width: 0; isolati
   @media (pointer: coarse) { #pistaNueva { display: none; } }
   .ruta { padding: 8px 0; }
   input[type=checkbox] { width: 20px; height: 20px; }
-  .ruta { grid-template-columns: 20px minmax(0, 1fr); }
+  .ruta { grid-template-columns: 20px minmax(0, 1fr) 40px; }
+  .ruta .gota { height: 40px; }
   .rango input::-webkit-slider-thumb { width: 24px; height: 24px; }
   button, .boton { padding: 7px 12px; }
 }
@@ -1059,7 +1063,7 @@ main { grid-area: mapa; position: relative; min-height: 0; min-width: 0; isolati
           <button id="sentidoOrden"></button>
         </span>
       </div>
-      <p class="nota">Clic en un nombre: ver solo esa ruta. Casilla: añadirla o quitarla. En el buscador, un espacio tras una palabra indica que termina ahí: «alen » no encuentra «Maddalena».</p>
+      <p class="nota">Clic en un nombre: ver solo esa ruta. Casilla: añadirla o quitarla. Gota: darle color, intensidad y grosor propios. En el buscador, un espacio tras una palabra indica que termina ahí: «alen » no encuentra «Maddalena».</p>
       <div id="lista"></div>
       <button id="borrarRutas" hidden></button>
       <p class="nota" id="pieRutas"></p>
@@ -1078,6 +1082,15 @@ main { grid-area: mapa; position: relative; min-height: 0; min-width: 0; isolati
   </div>
   <div id="caer" hidden><div>Suelta un GPX para compararlo con tus rutas<br><small>varios GPX o el KMZ de tus rutas para añadirlos, o los KML / KMZ de trails y capas</small></div></div>
 </main>
+<dialog id="dlgSustituir">
+  <h3 id="susTitulo"></h3>
+  <ul id="susLista"></ul>
+  <p class="nota"><b>Añadir</b>: se quedan en la app. <b>Sustituir</b>: se quitan, y la app queda igual que el KMZ. Tus ficheros no se tocan.</p>
+  <div class="pie">
+    <button id="susSustituir"></button>
+    <button id="susAnadir" class="principal" autofocus>Añadir</button>
+  </div>
+</dialog>
 <dialog id="dlgEstilo">
   <h3 id="dlgTitulo"></h3>
   <div class="etiqueta"><span>Color</span></div>
@@ -1585,13 +1598,13 @@ function pintarLista() {
     const trozos = [`${km(r.km)} km`, `${num(r.up)} m+`, duracion(r.tm)];
     if (!r.n.startsWith(r.d)) trozos.unshift(r.d);
     const meta = el("div", { className: "meta" }, trozos.join(" · "));
-    if (r.estilo) {
-      const punto = el("span", { className: "punto", title: "Tiene estilo propio" });
-      punto.style.background = r.estilo.color;
-      meta.prepend(punto);
-    }
+    // Gota: rellena con su color si la ruta tiene estilo propio; hueca si sigue el general
+    const gota = el("button", { className: "gota", title: r.estilo ? "Tiene estilo propio: cambiarlo o quitarlo" : "Dar un estilo propio a esta ruta", ariaLabel: `Estilo de ${r.n}` });
+    gota.innerHTML = '<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M8 1.5C8 1.5 2.5 7.6 2.5 11.2a5.5 5.5 0 0 0 11 0C13.5 7.6 8 1.5 8 1.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+    if (r.estilo) gota.querySelector("path").style.fill = r.estilo.color;
+    gota.addEventListener("click", () => abrirEstilo([r]));
     const fila = el("div", { className: "ruta" + (estado.marcadas.has(r.i) ? "" : " apagada") + (resaltadaIdx === r.i ? " sel" : "") },
-      casilla, nombre, meta);
+      casilla, nombre, meta, gota);
     fila.dataset.i = r.i;
     fila.addEventListener("mouseenter", () => { if (!popupAbierto) resaltar(r.i); });
     fila.addEventListener("mouseleave", () => { if (!popupAbierto) resaltar(null); });
@@ -2967,6 +2980,22 @@ function mismaRuta(a, b) {
 }
 const CALIDAD_RUTA = { gpx: 3, app: 2, kml: 1 };     // el GPX manda sobre lo que vino de un KMZ
 let cargandoRutas = false;
+// Un KMZ suele ser la colección entera: si faltan en él rutas que hay en la app, se pregunta qué hacer con ellas.
+// Cerrar la ventana sin elegir equivale a «Añadir», que no quita nada. Devuelve true si hay que quitarlas.
+function preguntarSustituir(faltan) {
+  const n = faltan.length, dlg = $("dlgSustituir");
+  $("susTitulo").textContent = n === 1 ? "En la app hay 1 ruta que no está en el KMZ" : `En la app hay ${num(n)} rutas que no están en el KMZ`;
+  $("susLista").replaceChildren(...faltan.slice().sort((a, b) => (b.t0 || 0) - (a.t0 || 0) || (a.d < b.d ? 1 : -1))
+    .map(r => el("li", { textContent: r.d && !r.n.startsWith(r.d) ? `${r.d} ${r.n}` : r.n })));
+  $("susSustituir").textContent = n === 1 ? "Sustituir (quitar 1)" : `Sustituir (quitar ${num(n)})`;
+  return new Promise(ok => {
+    dlg.returnValue = "";
+    dlg.addEventListener("close", () => ok(dlg.returnValue === "sustituir"), { once: true });
+    dlg.showModal();
+  });
+}
+$("susAnadir").addEventListener("click", () => $("dlgSustituir").close("anadir"));
+$("susSustituir").addEventListener("click", () => $("dlgSustituir").close("sustituir"));
 function avisarCarga(texto, error = false) {
   $("textoCarga").textContent = texto;
   $("avisoCarga").className = "aviso" + (error ? " error" : "");
@@ -2976,7 +3005,10 @@ async function cargarRutas(ficheros) {
   if (cargandoRutas || !ficheros.length) return;
   cargandoRutas = true;
   $("cerrarCarga").hidden = true; $("sinRutas").hidden = true;
-  const lista = GUARDADAS.slice(), vacia = !lista.length, nuevas = [], cambiadas = [], errores = [], estilos = { ...(prefs.leer().estilos || {}) };
+  let lista = GUARDADAS.slice();
+  const enFicheros = new Set();      // rutas de la app que están en lo que se carga
+  let hayKmz = false, quitadas = 0;
+  const vacia = !lista.length, nuevas = [], cambiadas = [], errores = [], estilos = { ...(prefs.leer().estilos || {}) };
   let repetidas = 0, sinGuardar = false, sinEntregar = false, borrar = new Set(), poner = new Map();
   const guardarLote = async () => {
     if (!borrar.size && !poner.size) return;
@@ -2988,8 +3020,10 @@ async function cargarRutas(ficheros) {
     const k = lista.findIndex(o => mismaRuta(o, r)), o = lista[k];
     if (o) {
       const mejora = CALIDAD_RUTA[r.de] - CALIDAD_RUTA[o.de];
-      if (mejora < 0 || (!mejora && ["n", "d", "t0", "km", "up", "tt", "tm"].every(c => r[c] === o[c]))) { repetidas++; return; }
+      if (mejora < 0 || (!mejora && ["n", "d", "t0", "km", "up", "tt", "tm"].every(c => r[c] === o[c]))) { repetidas++; enFicheros.add(o); return; }
+      enFicheros.delete(o);
     }
+    enFicheros.add(r);
     // El nombre de fichero es la clave: si otra ruta distinta ya lo usa, se numera
     const base = r.f;
     for (let n = 2; lista.some((x, j) => j !== k && x.f === r.f); n++) r.f = `${base} (${n})`;
@@ -3004,17 +3038,31 @@ async function cargarRutas(ficheros) {
     const f = ficheros[i], nombre = nombreLimpio(f.name);
     avisarCarga(ficheros.length === 1 ? `Leyendo ${nombre}…` : `Leyendo ${num(i + 1)} de ${num(ficheros.length)}…`);
     // Un GPX ya cargado (mismo nombre y tamaño) no se vuelve a leer: se puede elegir la carpeta entera cada vez
-    if (f.size && lista.some(o => o.de === "gpx" && o.f === nombre && o.tam === f.size)) { repetidas++; continue; }
-    try { for (const r of await leerFichero(f, () => rutasDeFichero(f))) incorporar(r); }
+    const igual = f.size && lista.find(o => o.de === "gpx" && o.f === nombre && o.tam === f.size);
+    if (igual) { repetidas++; enFicheros.add(igual); continue; }
+    try { for (const r of await leerFichero(f, () => rutasDeFichero(f))) { hayKmz ||= r.de !== "gpx"; incorporar(r); } }
     catch (e) { errores.push(`${nombre}: ${motivoLectura(e)}`); sinEntregar ||= e instanceof DOMException; }
     if (poner.size >= 25) await guardarLote();     // por si el móvil corta a medias
     await new Promise(r => setTimeout(r));
   }
   await guardarLote();
+  // Con algún fichero sin leer no se sabe qué falta de verdad: no se ofrece sustituir
+  const faltan = hayKmz && !errores.length ? lista.filter(r => !enFicheros.has(r)) : [];
+  if (faltan.length) {
+    avisarCarga("");
+    if (await preguntarSustituir(faltan)) {
+      try {
+        await almacenRutas.cambiar(faltan.map(r => r.f), []);
+      } catch { sinGuardar = true; }
+      const fuera = new Set(faltan);
+      lista = lista.filter(r => !fuera.has(r));
+      quitadas = faltan.length;
+    }
+  }
   prefs.guardar({ estilos });
   cargandoRutas = false;
   $("ficheroRutas").value = ""; $("cerrarCarga").hidden = false;
-  if (nuevas.length || cambiadas.length) {
+  if (nuevas.length || cambiadas.length || quitadas) {
     ponerRutas(lista);
     if (vacia) encuadrarZona();
     try { navigator.storage?.persist?.().catch(() => {}); } catch {}      // que el navegador no las borre si le falta espacio
@@ -3022,6 +3070,7 @@ async function cargarRutas(ficheros) {
   const cuantas = (n, una, varias) => n === 1 ? `1 ${una}` : `${num(n)} ${varias}`, partes = [];
   if (nuevas.length) partes.push(`${cuantas(nuevas.length, "ruta añadida", "rutas añadidas")}${nuevas.length <= 5 ? ": " + nuevas.map(r => r.n.replace(/\.$/, "")).join("; ") : ""}.`);
   if (cambiadas.length) partes.push(`${cuantas(cambiadas.length, "ruta actualizada", "rutas actualizadas")}${cambiadas.length <= 5 ? ": " + cambiadas.map(r => r.n.replace(/\.$/, "")).join("; ") : ""}.`);
+  if (quitadas) partes.push(`${cuantas(quitadas, "ruta quitada", "rutas quitadas")}: no ${quitadas === 1 ? "estaba" : "estaban"} en el KMZ.`);
   if (repetidas) partes.push(`${cuantas(repetidas, "ya estaba", "ya estaban")}.`);
   if (sinGuardar) partes.push("No se han podido guardar en este navegador: al recargar la página habrá que cargarlas otra vez.");
   if (errores.length) partes.push(`No se ha podido leer ${cuantas(errores.length, "fichero", "ficheros")}${sinEntregar ? ". Espera unos segundos y vuelve a elegirlos" : ""}:\n${errores.slice(0, 10).map(e => "• " + e).join("\n")}${errores.length > 10 ? `\n… y ${num(errores.length - 10)} más` : ""}`);
