@@ -143,7 +143,7 @@ dialog::backdrop{background:#000a}dialog p{margin:0 0 18px;font-size:24px}
 <dialog id="ask"><p id="askText"></p><div class="two"><button id="askNo">No</button><button id="askYes" class="main" style="min-height:56px;font-size:20px"></button></div></dialog>
 <script>
 {
-const APP = { v: '016', date: '30-12-2026' };   // la leen también crear-apk.ps1 y «Comprobar si hay una nueva», en la página publicada
+const APP = { v: '017', date: '31-12-2026' };   // la leen también crear-apk.ps1 y «Comprobar si hay una nueva», en la página publicada
 /* Reglas al llegar al límite:
    're'  quien lo SUPERA vuelve con el total más alto de los que no se han pasado en esa ronda;
          gana quien sea el único que no se pasa.
@@ -419,7 +419,7 @@ const views = {
     ${(VER || shared()) && net ? `<p class="msg" role="status">${netText()}</p>${VER || net === 'wait' ? '' : '<button class="wide" style="margin-top:0" data-do="shareOff">Seguir sin los demás</button>'}` : ''}
     ${!VER && shared() && S.share.lock ? `<button class="deal" data-do="lock"><span>Los demás solo miran</span><u>Desbloquear</u></button>` : ''}
     ${turn && VER && !writer() ? `<p class="msg">${end ? 'Reparte la próxima' : 'Reparte'} <b>${esc(person(turn.p, turn.seat))}</b></p>` : turn ? `<button class="deal" data-do="deal"><span>${end ? 'Reparte la próxima' : 'Reparte'} <b>${esc(person(turn.p, turn.seat))}</b></span><u>Cambiar</u></button>` : ''}
-    ${m.time && !end && !VER && st.active.length > 1 ? `<button class="wide" data-do="timer">${ic('timer')}Cronómetro: ${mmss(m.time)} por turno</button>` : ''}
+    ${m.time && !end && st.active.length > 1 ? clockButton(m) : ''}
     <div data-cards class="${here.length > 4 ? 'many' : ''}">${here.map(p => `<div ${VER ? `data-do="me" data-v="${esc(nm(p))}"` : S.sorted ? '' : `data-card="${p.id}"`} class="p ${cls(p)} ${VER && me === nm(p) ? 'me' : ''}"><div><div class="name"><span>${esc(nm(p))}</span><small>${note(p)}</small>${m.rule === 're' ? `<small class="re ${st.re[p.id] ? 'some' : ''}">Reenganches: ${st.re[p.id]}</small>` : ''}<small class="wins ${wins[p.id] ? 'some' : ''}">Partidas ganadas: ${wins[p.id] || 0}</small></div><div class="tot">${show(st.tot[p.id])}</div></div>${free ? '' : `<div class="bar"><i style="width:${Math.max(0, Math.min(100, st.tot[p.id] / m.limit * 100))}%"></i></div>`}</div>`).join('')}</div>
     ${!end && st.active.length < 2 ? '<p class="msg">Hacen falta al menos 2 jugadores para seguir.</p>' : ''}
     <button class="wide" style="margin-top:18px" data-do="sort">${ic('sort')}${S.sorted ? 'Volver al orden de la mesa' : 'Ordenar por puntos'}</button>
@@ -445,15 +445,17 @@ const views = {
     </main><footer><button class="main" data-do="board">Volver a la partida</button></footer>`;
   },
   timer() {
-    const m = S.match, k = theClock(), x = seats(m).find(x => key(x) === k.who), next = turnOf(m, x.id, x.seat, 1), over = !left(), fresh = !k.end && k.left === m.time * 1000;
+    const m = S.match, k = theClock(), can = !VER || writer(), x = seats(m).find(x => key(x) === k.who), next = turnOf(m, x.id, x.seat, 1), over = !left(), fresh = !k.end && k.left === m.time * 1000;
     const nextBtn = c => `<button class="${c}" data-do="nextTurn">Siguiente: ${esc(person(next.p, next.seat))}</button>`;
     return `<header><div><h1>Cronómetro</h1><button data-do="board">Volver</button></div></header><main class="clock">
-    <p class="now"><small>${fresh ? 'Empieza' : 'Juega'}</small>${esc(person(x.p, x.seat))}</p>
+    ${(VER || shared()) && net ? `<p class="msg" role="status">${netText()}</p>` : ''}
+    <p class="now"><small>${fresh ? 'Empieza' : k.end || over ? 'Juega' : 'En pausa'}</small>${esc(person(x.p, x.seat))}</p>
     <div id="time" role="timer" class="${m.time >= 600 ? 'long' : ''}">${mmss(Math.ceil(left() / 1000))}</div><p id="over" role="alert">${over ? '¡Tiempo!' : ''}</p>
-    ${over ? '' : fresh ? '<button class="wide" data-do="other">Empieza otra persona</button>' : k.end ? '<button class="wide" data-do="pauseTime">Pausa</button>' : nextBtn('wide')}
+    ${!can ? '</main>' : `${over ? '' : fresh ? '<button class="wide" data-do="other">Empieza otra persona</button>' : k.end ? '<button class="wide" data-do="pauseTime">Pausa</button>' : nextBtn('wide')}
     <button class="wide" data-do="round">${ic('pencil')}${toNote(m)}</button>
     <button class="wide" data-do="pace">${ic('timer')}Cambiar el tiempo (${mmss(m.time)})</button>
-    </main><footer>${over || k.end ? nextBtn('main') : `<button class="main" data-do="goTime">${fresh ? 'Empezar' : 'Seguir'}</button>`}</footer>`;
+    ${S.share || VER ? '<p class="hint">Se ve en todos los móviles. El aviso suena en el que lo pone en marcha.</p>' : ''}
+    </main><footer>${over || k.end ? nextBtn('main') : `<button class="main" data-do="goTime">${fresh ? 'Empezar' : 'Seguir'}</button>`}</footer>`}`;
   },
   history() {
     const all = ended();
@@ -495,8 +497,8 @@ const views = {
     return `<header><h1>Compartir partida</h1></header><main>
     ${!on ? `<p>Los demás leen un código QR con la cámara y entran desde su móvil. No instalan nada ni necesitan cuenta.</p>
       <h2>¿Qué podrán hacer?</h2>
-      <button class="main" data-do="shareOn" data-v="write">${ic('pencil')}También apuntar</button><p class="hint">Anotan los puntos de cualquiera, corrigen rondas y cambian jugadores y tiempo. Deshacer, terminar y cambiar de juego, solo tú. Podrás bloquearlos cuando quieras.</p>
-      <button class="main" data-do="shareOn">${ic('qr')}Solo mirar</button><p class="hint">Ven el marcador siempre al día, sin poder cambiar nada.</p>
+      <button class="main" data-do="shareOn" data-v="write">${ic('pencil')}También apuntar</button><p class="hint">Anotan los puntos de cualquiera, corrigen rondas, cambian jugadores y llevan el cronómetro. Deshacer, terminar y cambiar de juego, solo tú. Podrás bloquearlos cuando quieras.</p>
+      <button class="main" data-do="shareOn">${ic('qr')}Solo mirar</button><p class="hint">Ven el marcador y el cronómetro siempre al día, sin poder cambiar nada.</p>
       <p class="hint">Los nombres y los puntos se envían por internet, y podrá entrar quien tenga el enlace. Caduca 24 horas después del último cambio.</p>`
     : on.live ? `<p>Que lo lean con la cámara del móvil:</p>${qrSvg(linkOf(on))}<p class="msg" role="status">${{ off: 'Sin conexión. Los cambios se enviarán al recuperarla.', error: 'Firebase no deja enviar los cambios. Deja de compartir y crea otro código.' }[on.write ? '' : net] || (on.write ? netText() || (on.lock ? 'Bloqueada: los demás solo pueden mirar.' : 'Compartiendo. Los demás pueden mirar y apuntar.') : 'Compartiendo. Todos ven los cambios al momento.')}</p>
       ${on.write ? `<button class="wide" data-do="lock" aria-pressed="${!!on.lock}">${ic('lock')}${on.lock ? 'Dejar que apunten otra vez' : 'Bloquear cambios de los demás'}</button>` : ''}
@@ -533,13 +535,15 @@ const views = {
   }
 };
 
-function render(top) { track(did); did = ''; save(); 
+let onTimer = false;                         // si lo último que se veía era el cronómetro
+function render(top) {
+  if (onTimer && S.screen !== 'timer' && clock?.src === dev && (!VER || writer())) { stopTime(); clock.src = ''; }   // al salir el móvil que lo lleva, se para
+  onTimer = S.screen === 'timer'; track(did); did = ''; save();
   if (['pace', 'rounds'].includes(S.screen) && !S.match || S.screen === 'rounds' && !S.match.rounds.length) S.screen = S.match ? 'board' : 'setup';
   if (S.screen === 'old' && !hist.some(m => m.id === seen)) S.screen = 'history';
   if (S.screen === 'timer' && (!S.match?.time || status(S.match).winners.length || status(S.match).active.length < 2)) S.screen = S.match ? 'board' : 'setup';
-  if (S.screen !== 'timer' && clock?.end) stopTime();   // al salir de su pantalla, se para
   app.innerHTML = views[S.screen](); if (top) scrollTo(0, 0);
-  stayAwake(S.screen === 'timer' && !!clock?.end); tick();
+  stayAwake(S.screen === 'timer' && !!clock?.end && left() > 0); tick();
 }
 function confirmAsk(text, yes, fn, what, no = 'No', other) {   // other: qué hacer con la segunda respuesta, si no es solo cerrar
   delete ask.dataset.info; if (ask.open) ask.close();
@@ -576,22 +580,57 @@ function copyText(text, done) {
   };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => done(true), old); else old();
 }
-/* Cronómetro: { of: ronda a la que pertenece, who: silla que juega, left: ms que quedan si está parado, end: hora a la que acaba si corre, said: avisos dados }.
-   No forma parte de la partida: no se guarda, no se deshace y solo avisa. */
-let clock = null, sound = null, awake = false, lock = null;
+/* Cronómetro: { id, n: partida y ronda, all: segundos por turno, who: silla que juega, left: ms que quedan si está parado,
+     end: hora a la que acaba si corre, src: móvil que lo puso en marcha (el que suena), said: avisos dados }.
+   No forma parte de la partida: no se deshace y solo avisa. Al compartir va junto a ella, en «clock», y cada móvil cuenta por su lado.
+   end va en la hora del servidor, porque el reloj de cada móvil puede ir adelantado o atrasado: skew es la diferencia. */
+let clock = null, sound = null, awake = false, lock = null, skew = 0, synced = false;
+const dev = (() => { try { const k = 'taitantos-movil', x = localStorage.getItem(k) || String(Math.random()).slice(2, 10); localStorage.setItem(k, x); return x; } catch (e) { return 'x' + Math.random(); } })();
 const mmss = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
-const left = () => clock.end ? Math.max(0, clock.end - Date.now()) : clock.left;
+const now = () => Date.now() + skew, left = () => clock.end ? Math.min(clock.all * 1000, Math.max(0, clock.end - now())) : clock.left;
+const clockOf = (c, m) => c && m?.time && c.id === m.id && c.n === m.rounds.length && c.all === m.time && status(m).active.includes(+c.who.split(':')[0]) ? c : null;
 function theClock() {                       // en cada ronda empieza quien va después de quien reparte
-  const m = S.match, of = [m.id, m.no, m.rounds.length].join('|'), on = status(m).active;
-  if (clock?.of !== of || !on.includes(+clock.who.split(':')[0])) clock = { of, who: key(dealer(m, 1)), left: m.time * 1000, end: 0, said: 0 };
-  if (clock.all !== m.time) { clock.all = m.time; clock.left = m.time * 1000; clock.end = clock.said = 0; }   // si se cambia el tiempo, sigue la misma persona y estrena el nuevo
+  const m = S.match, on = status(m).active, all = m.time;
+  if (clock?.id !== m.id || clock.n !== m.rounds.length || !on.includes(+clock.who.split(':')[0])) clock = { id: m.id, n: m.rounds.length, all, who: key(dealer(m, 1)), left: all * 1000, end: 0, src: '', said: 0 };
+  if (clock.all !== all) { clock.all = all; clock.left = all * 1000; clock.end = clock.said = 0; }   // si se cambia el tiempo, sigue la misma persona y estrena el nuevo
   return clock;
+}
+function clockText(c, m) {                   // lo que se envía; vacío si aún no se ha tocado
+  if (!clockOf(c, m) || (!c.end && c.left === c.all * 1000 && c.who === key(dealer(m, 1)))) return '';
+  return JSON.stringify({ id: c.id, n: c.n, all: c.all, who: c.who, left: c.end ? 0 : c.left, end: c.end, src: c.src || '' });
+}
+function unclock(x, m) {                     // comprueba lo que llega
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  if (!x || typeof x.who !== 'string' || !clockOf(x, m) || !seats(m).some(y => key(y) === x.who) || !int(x.left, x.all * 1000) || !int(x.end, 4e12)) return null;
+  return { id: x.id, n: x.n, all: x.all, who: x.who, left: x.left, end: x.end, src: String(x.src || '').slice(0, 20), said: 0 };
+}
+const clockNow = () => clockText(clock, S.match), clockBase = () => VER ? guestClock : S.share?.clock || '', setClockBase = t => { if (VER) guestClock = t; else if (S.share) S.share.clock = t; };
+function adopt(c) {                          // el cronómetro tal como lo ha dejado otro móvil
+  const was = clock; clock = c; if (!c) return;
+  if (was && was.who === c.who) c.said = was.said; else if (was) calm = Date.now() + 700;   // para no saltarse a alguien si dos pulsan «Siguiente»
+  if (!left()) c.said = 2;
+}
+async function syncTime(code) {              // la hora del servidor de Firebase, que viene en cualquier lectura
+  if (synced) return;
+  try {
+    const root = `projects/${NUBE.projectId}/databases/(default)/documents`, t = Date.now();
+    const r = await fetch(`${REST + root}:batchGet?key=${NUBE.apiKey}`, { method: 'POST', body: JSON.stringify({ documents: [`${root}/partidas/${code}`], mask: { fieldPaths: ['hasta'] } }) });
+    const at = Date.parse((await r.json())[0].readTime), back = Date.now(); if (!at || back - t > 4000 || synced) return;
+    const old = skew; skew = Math.round(at - (t + back) / 2); synced = true;
+    if (clock?.end && clock.raw) { clock.end += skew - old; clock.raw = false; save(); }   // puesto en marcha aquí antes de saber la hora
+    if (S.screen === 'timer' || S.screen === 'board') refresh();
+  } catch (e) {}
+}
+function clockButton(m) {                    // en el marcador: si corre en otro móvil, a quién le toca y lo que queda
+  const c = (S.share || VER) && clockNow() && clock, x = c && seats(m).find(x => key(x) === c.who);
+  if (x) return `<button class="deal" data-do="timer"><span>${c.end || !left() ? 'Juega' : 'En pausa'} <b>${esc(person(x.p, x.seat))}</b></span><b data-time>${left() ? mmss(Math.ceil(left() / 1000)) : '¡Tiempo!'}</b></button>`;
+  return VER && !writer() ? '' : `<button class="wide" data-do="timer">${ic('timer')}Cronómetro: ${mmss(m.time)} por turno</button>`;
 }
 const timed = () => S.screen === 'pace' ? S.match : options();   // dónde se guarda el tiempo que se está eligiendo
 let paceFrom = 'board';
-function setTurn(x, run) { const all = S.match.time * 1000; clock.who = key(x); clock.left = all; clock.said = 0; clock.end = run ? Date.now() + all : 0; }
+function setTurn(x, run) { const all = S.match.time * 1000; clock.who = key(x); clock.left = all; clock.said = 0; clock.end = run ? now() + all : 0; clock.raw = !synced; }
 const turnAfter = () => { const [id, seat] = clock.who.split(':').map(Number); return turnOf(S.match, id, seat, 1); };
-const stopTime = () => { clock.left = left(); clock.end = 0; };
+const stopTime = () => { const ms = left(); if (ms) { clock.left = ms; clock.end = 0; } };   // acabado el tiempo, así se queda
 function unmute() { try { sound ??= new AudioContext(); sound.resume(); } catch (e) {} }   // el sonido solo se permite tras un toque
 function beep(times, hz) {
   try { for (let i = 0; i < times; i++) {
@@ -601,10 +640,12 @@ function beep(times, hz) {
   try { navigator.vibrate?.(times > 1 ? [400, 150, 400, 150, 400] : 150); } catch (e) {}
 }
 function tick() {
-  if (S.screen !== 'timer' || !clock?.end) return;
-  const ms = left(); $('time').textContent = mmss(Math.ceil(ms / 1000)); app.firstElementChild.nextElementSibling.classList.toggle('hurry', ms <= 10000);
-  if (!ms && clock.said < 2) { clock.said = 2; stopTime(); beep(3, 880); render(); }
-  else if (ms && ms <= 10000 && !clock.said) { clock.said = 1; if (S.match.time > 10) beep(1, 660); }
+  if (!clock?.end || !['timer', 'board'].includes(S.screen) || !clockOf(clock, S.match)) return;
+  const ms = left(), big = S.screen === 'timer', at = big ? $('time') : app.querySelector('[data-time]'), mine = clock.src === dev;
+  if (at && (ms || big)) at.textContent = mmss(Math.ceil(ms / 1000));
+  if (big) app.firstElementChild.nextElementSibling.classList.toggle('hurry', ms <= 10000);
+  if (!ms && clock.said < 2) { clock.said = 2; if (big && mine) beep(3, 880); refresh(); }
+  else if (ms && ms <= 10000 && !clock.said) { clock.said = 1; if (big && mine && S.match.time > 10) beep(1, 660); }
 }
 setInterval(tick, 200);
 function stayAwake(on) {                    // que la pantalla no se apague mientras corre el tiempo
@@ -714,6 +755,7 @@ const ongoing = () => S.match && (S.match.no > 1 || (S.match.rounds.length && !s
 
 /* Exportar / importar */
 const pack = () => JSON.stringify({ app: 'marcador', v: 2, match: S.match });
+const packed = () => { const c = clockNow(); return c ? JSON.stringify({ app: 'marcador', v: 2, clock: JSON.parse(c), match: S.match }) : pack(); };   // para quien mira
 const unpack = text => unmatch(JSON.parse(text).match);
 function unmatch(m) {                       // comprueba y reconstruye: no se fía del archivo
   const int = v => { if (!Number.isInteger(v) || Math.abs(v) > 99999) throw 0; return v; };
@@ -762,19 +804,19 @@ function cloud() {                          // Firebase solo se carga al compart
 function setNet(v) { if (net === v) return; net = v; if (S.screen === 'share') render(); else if (shared()) refresh(); }
 function push() {                           // tras cada cambio; varios seguidos salen juntos
   if (shared()) { soon(); return; }
-  if (!S.share || !S.match || pack() === sent) return;
+  if (!S.share || !S.match || packed() === sent) return;
   clearTimeout(pushing); pushing = setTimeout(send, 300);
 }
 async function send() {
   const to = S.share; if (!to || to.write || !S.match) return;
-  const text = sent = pack(), slow = setTimeout(() => setNet('off'), 6000);   // sin cobertura, Firebase no da error: espera
+  const text = sent = packed(), slow = setTimeout(() => setNet('off'), 6000);   // sin cobertura, Firebase no da error: espera
   try {
     const all = await cloud(); if (S.share !== to) return;
     const until = Date.now() + DAY;
     await all.doc(to.code).set({ por: uid, hasta: firebase.firestore.Timestamp.fromMillis(until), datos: text });
     if (S.share !== to) return;
     const first = !to.live; to.live = true; to.until = until; net = ''; save(); if (S.screen === 'share') render(first);
-    tidy(all);
+    tidy(all); syncTime(to.code);
   } catch (e) {
     if (S.share !== to) return;
     if (sent === text) sent = '';
@@ -789,40 +831,40 @@ function unshare() { if (!S.share) return; (S.old ??= []).push(S.share.code); S.
    base es la última partida que consta en Firebase. Cada cambio se escribe solo si allí sigue estando base; si otro móvil
    se ha adelantado, se une lo de los dos (merge) y, cuando es imposible, vale lo que llegó primero y se avisa.
    Si el principal deja la partida o la bloquea (S.share.lock), abierta = false y Firebase no deja escribir a los demás. */
-const PROTO = 2, MAIN = 'móvil principal';   // PROTO: subirlo si cambia lo que se envían, para que una versión antigua no lo estropee
+const PROTO = 3, REST = 'https://firestore.googleapis.com/v1/', MAIN = 'móvil principal';   // PROTO: subirlo si cambia lo que se envían, para que una versión antigua no lo estropee
 let lastN = 0;   // número del último cambio visto: Firebase puede repetir copias atrasadas, y esas no cuentan
-let room = null, iam = null, guestBase = '', guestPen = '', busy = false, stash = null, stopListen = null;   // iam: quién apunta aquí; '' = solo mira
+let room = null, iam = null, guestBase = '', guestPen = '', guestClock = '', busy = false, stash = null, stopListen = null;   // iam: quién apunta aquí; '' = solo mira
 const shared = () => VER ? !!room?.write : !!S.share?.write, writer = () => shared() && (!VER || !!iam && !room.lock);
 const base = () => VER ? guestBase : S.share?.base || '', setBase = t => { if (VER) guestBase = t; else if (S.share) S.share.base = t; };
 const canon = m => { try { return JSON.stringify(unmatch(JSON.parse(JSON.stringify(m)))); } catch (e) { return ''; } };
-const edited = () => { const t = S.match && canon(S.match); return !!t && t !== base(); }, changed = () => !!S.match && (penNow() !== penBase() || edited());
+const edited = () => { const t = S.match && canon(S.match); return !!t && t !== base(); }, changed = () => !!S.match && (penNow() !== penBase() || clockNow() !== clockBase() || edited());
 const need = () => VER ? writer() && changed() : shared() && (S.match ? changed() || S.share.opened !== !S.share.lock : !!S.share.opened);
 const soon = () => { if (!need() || busy || S.screen === 'pace') return; clearTimeout(pushing); pushing = setTimeout(flush, document.activeElement?.matches('#name,#join') ? 1000 : 150); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && shared()) { put(); flush(); } });
 const netText = () => ({ wait: 'Conectando con los demás móviles…', off: 'Sin conexión. No se puede apuntar hasta recuperarla.', error: 'Firebase no ha dejado guardar los cambios.', old: `Esta versión es antigua. ${VER ? 'Vuelve a cargar la página' : 'Actualiza la app'} para seguir apuntando.`, shut: 'En pausa: el móvil principal ha salido de la partida. Se podrá apuntar cuando vuelva.', lock: 'El móvil principal ha bloqueado los cambios. De momento, solo puedes mirar.' })[net] || net;
-function readBox(text) { const x = JSON.parse(text); if ((x.p || 0) > PROTO) throw Object.assign(Error('versión'), { code: 'old' }); const m = unmatch(x.match); return { m, now: unpen(x.now, m), by: typeof x.by === 'string' ? x.by.slice(0, 24) : '', lock: !!x.lock, n: Number.isInteger(x.n) && x.n > 0 ? x.n : 0 }; }
+function readBox(text) { const x = JSON.parse(text); if ((x.p || 0) > PROTO) throw Object.assign(Error('versión'), { code: 'old' }); const m = unmatch(x.match); return { m, now: unpen(x.now, m), clock: unclock(x.clock, m), by: typeof x.by === 'string' ? x.by.slice(0, 24) : '', lock: !!x.lock, n: Number.isInteger(x.n) && x.n > 0 ? x.n : 0 }; }
 async function flush() {
   clearTimeout(pushing); if (busy || !need()) return;
-  const to = S.share, on = !!S.match && !to?.lock, text = S.match ? canon(S.match) : base(), pen = S.match ? penNow() : penBase(), slow = setTimeout(() => setNet('off'), 6000); let late = null, shut = false, num = 1;
+  const to = S.share, on = !!S.match && !to?.lock, text = S.match ? canon(S.match) : base(), pen = S.match ? penNow() : penBase(), time = S.match ? clockNow() : clockBase(), slow = setTimeout(() => setNet('off'), 6000); let late = null, shut = false, num = 1;
   busy = true;
   try {
     const all = await cloud(), ref = all.doc(VER || to.code); if (VER) await signIn();
     if (S.share !== to) return;
-    const until = Date.now() + DAY, hasta = firebase.firestore.Timestamp.fromMillis(until), datos = n => JSON.stringify({ app: 'marcador', v: 2, p: PROTO, n, by: VER ? iam : MAIN, ...(to?.lock && { lock: true }), ...(pen && { now: JSON.parse(pen) }), match: JSON.parse(text) });
+    const until = Date.now() + DAY, hasta = firebase.firestore.Timestamp.fromMillis(until), datos = n => JSON.stringify({ app: 'marcador', v: 2, p: PROTO, n, by: VER ? iam : MAIN, ...(to?.lock && { lock: true }), ...(pen && { now: JSON.parse(pen) }), ...(time && { clock: JSON.parse(time) }), match: JSON.parse(text) });
     if (!VER && !to.live) await ref.set({ por: uid, hasta, datos: datos(num), abierta: on });
     else await all.firestore.runTransaction(async t => {
       late = null; shut = false;
       const d = await t.get(ref); if (!d.exists) throw Object.assign(Error('no existe'), { code: 'gone' });
       const box = readBox(d.data().datos); num = box.n;
       if (VER && !d.data().abierta) { shut = true; room = { write: true, on: false, lock: box.lock }; return; }
-      if (JSON.stringify(box.m) !== base() || penText(box.now, box.m) !== penBase()) { late = box; return; }
+      if (JSON.stringify(box.m) !== base() || penText(box.now, box.m) !== penBase() || clockText(box.clock, box.m) !== clockBase()) { late = box; return; }
       num++; t.update(ref, { datos: datos(num), hasta, ...(!VER && { abierta: on }) });
     });
     if (S.share !== to) return;
     clearTimeout(slow); lastN = num;
-    if (late) take(late.m, late.by, late.now); else if (shut) dropMine(); else {
+    if (late) take(late.m, late.by, late.now, late.clock); else if (shut) dropMine(); else {
       const was = iam; if (VER) follow(JSON.parse(base()), true);
-      setBase(text); setPenBase(pen); if (was !== iam) refresh();
+      setBase(text); setPenBase(pen); setClockBase(time); if (was !== iam) refresh();
       if (!VER) { const first = !to.live; Object.assign(to, { live: true, opened: on, until }); save(); if (first) { listen(); tidy(all); if (S.screen === 'share') render(true); } }
     }
     setNet(shut ? shutWhy() : '');
@@ -846,10 +888,10 @@ function onBox(x) {                         // llega el documento, por un cambio
     if (!x.abierta && base() && changed()) dropMine();
     if (!x.abierta && ['players', 'pace', ...(room.lock ? ['entry'] : [])].includes(S.screen)) { S.draft = open = null; moving = false; S.screen = 'board'; }
   } else { S.share.until = x.hasta?.toMillis?.() ?? x.hasta; if (S.share.until < Date.now()) S.share.opened = S.match ? null : true; }   // caducada: al volver el principal, se renueva
-  take(box.m, box.by, box.now); net = VER && !x.abierta ? shutWhy() : ''; if (sign() !== before) refresh(); soon();
+  take(box.m, box.by, box.now, box.clock); syncTime(VER || S.share?.code); net = VER && !x.abierta ? shutWhy() : ''; if (sign() !== before) refresh(); soon();
 }
 const shutWhy = () => room?.lock ? 'lock' : 'shut';
-function dropMine() { S.match = JSON.parse(base()); S.pen = penBase() ? JSON.parse(penBase()) : null; S.draft = null; open = null; if (['entry', 'players', 'pace'].includes(S.screen)) S.screen = 'board'; notice(`El móvil principal ${room?.lock ? 'ha bloqueado los cambios' : 'ha salido de la partida'}. Lo último que has hecho no se ha guardado.`); }
+function dropMine() { S.match = JSON.parse(base()); S.pen = penBase() ? JSON.parse(penBase()) : null; clock = clockBase() ? unclock(JSON.parse(clockBase()), S.match) : null; S.draft = null; open = null; if (['entry', 'players', 'pace'].includes(S.screen)) S.screen = 'board'; notice(`El móvil principal ${room?.lock ? 'ha bloqueado los cambios' : 'ha salido de la partida'}. Lo último que has hecho no se ha guardado.`); }
 function lostShare() { unshare(); toast('La partida ya no se comparte.'); refresh(); }
 function listen() {                         // el principal también escucha
   lastN = 0; const to = S.share, slow = setTimeout(() => { if (S.share === to && net === 'wait') setNet('off'); }, 8000); stopListen?.(); stopListen = null;
@@ -915,12 +957,12 @@ function settle(m) {                        // cambio de otro móvil en una part
   const x = Object.values(S.parked).find(x => x.match.id === m.id);
   if (x) { x.past.push({ m: JSON.stringify(x.match), what: 'lo hecho desde otro móvil', far: true }); x.match = m; } else keep(m);
 }
-function take(theirs, by, now) {
-  const t = JSON.stringify(theirs), b = base(), pt = penText(now, theirs), pb = penBase(); if (t === b && pt === pb) return;
-  if (!VER && S.match?.id !== theirs.id) { if (t !== b) settle(theirs); setBase(t); setPenBase(pt); save(); return; }
+function take(theirs, by, now, time) {
+  const t = JSON.stringify(theirs), b = base(), pt = penText(now, theirs), pb = penBase(), ct = clockText(time, theirs), cb = clockBase(), cm = clockNow(); if (t === b && pt === pb && ct === cb) return;
+  if (!VER && S.match?.id !== theirs.id) { if (t !== b) settle(theirs); setBase(t); setPenBase(pt); setClockBase(ct); save(); return; }
   track('cambiar un nombre');
   const mine = S.match ? canon(S.match) : '', old = b && JSON.parse(b), was = mine && JSON.parse(mine), oldPen = pb && JSON.parse(pb), myPen = penOk(), d = S.draft;
-  setBase(t); setPenBase(pt);
+  setBase(t); setPenBase(pt); setClockBase(ct);
   const news1 = mine !== t && t !== b;       // la partida ha cambiado, no solo la ronda a medias
   let next = was || theirs, lost = '', said = '';
   if (news1) {
@@ -939,6 +981,7 @@ function take(theirs, by, now) {
     known = JSON.stringify(S.match);
   }
   S.pen = mergePen(oldPen, myPen, now, S.match);
+  if (cm === cb && ct !== cm) adopt(ct ? time : null);   // si aquí también se ha tocado y no se ha enviado, vale lo último, que es esto
   const moved = now && oldPen && now.id === oldPen.id && now.n !== oldPen.n && JSON.stringify(now.pts) === JSON.stringify(oldPen.pts);   // la misma ronda a medias, con otro número: se ha borrado o recuperado una anterior
   const n = d?.live ? d.n : myPen?.n, r = !moved && news1 && was && was.id === next.id && was.rounds.length === n && !lost && next.rounds[n];
   if (r) {                                   // otro ha cerrado la ronda: ¿con los puntos que se pusieron aquí?
@@ -1004,7 +1047,7 @@ function follow(was, pending) {
   sit(x); remember();
 }
 const LOCK = ['round', 'edit', 'next', 'wipe', 'won', 'won2', 'chin', 'drop', 'players', 'pace', 'deal', 'undo', 'redo', 'again', 'zero', 'quit', 'park', 'lock'];   // sin conexión no se tocan
-const locked = act => net && shared() && LOCK.includes(act) && (toast(netText()), true);
+const locked = act => net && shared() && (LOCK.includes(act) || VER && ['goTime', 'pauseTime', 'nextTurn', 'other'].includes(act)) && (toast(netText()), true);
 function watch() {
   try { const x = JSON.parse(localStorage.getItem('taitantos-yo')); if (x.code === VER) { me = x.me || ''; iam = x.iam ?? null; spot = x.spot || null; } } catch (e) {}
   const gone = text => { S.match = null; S.screen = 'watch'; net = text; render(); };
@@ -1012,8 +1055,8 @@ function watch() {
     const cache = d.metadata.fromCache;
     if (!d.exists) { if (!cache) gone('Esta partida ya no se comparte.'); return; }
     if ('abierta' in d.data()) { if (cache) { room ??= { write: true, on: false }; setNet('off'); } else onBox(d.data()); return; }
-    room = null; let m; try { m = unpack(d.data().datos); } catch (e) { gone('No se ha podido leer la partida.'); return; }
-    S.match = m; if (S.screen !== 'rounds') S.screen = 'board'; net = cache ? 'Sin conexión. Se pondrá al día al recuperarla.' : ''; render();
+    room = null; let m; try { m = unpack(d.data().datos); adopt(unclock(JSON.parse(d.data().datos).clock, m)); } catch (e) { gone('No se ha podido leer la partida.'); return; }
+    syncTime(VER); S.match = m; if (!['rounds', 'timer'].includes(S.screen)) S.screen = 'board'; net = cache ? 'Sin conexión. Se pondrá al día al recuperarla.' : ''; refresh();
   }, e => gone(denied(e) ? 'El enlace ha caducado.' : 'No se ha podido conectar.')), () => gone('No se ha podido conectar. Comprueba que tienes internet.'));
 }
 
@@ -1064,10 +1107,10 @@ const actions = {
   timeOn() { const o = timed(); o.time ||= S.setup.opts[S.match?.game]?.time || 120; },
   time(v) { const o = timed(); o.time = Math.min(MAXTIME, Math.max(Math.min(30, o.time), o.time + +v)); },
   timer() { S.screen = 'timer'; return true; },
-  goTime() { unmute(); clock.end = Date.now() + clock.left; },
+  goTime() { unmute(); theClock(); clock.end = now() + clock.left; clock.src = dev; clock.raw = !synced; },
   pauseTime() { stopTime(); },
-  nextTurn() { unmute(); setTurn(turnAfter(), true); },
-  other() { setTurn(turnAfter(), false); },
+  nextTurn() { if (Date.now() < calm) return; unmute(); theClock(); setTurn(turnAfter(), true); clock.src ||= dev; },
+  other() { theClock(); setTurn(turnAfter(), false); },
   team(v) {                                  // reagrupa los nombres ya escritos, respetando el orden de la mesa
     const s = S.setup, size = +v; if (size === (s.size || 1)) return;
     const was = dealer(s), deals = was ? written(was).trim() : '';
@@ -1411,7 +1454,8 @@ window.appBack = () => {
 };
 if (!VER) { tagAll(); readHist(); }
 if (S.share && (!NUBE || (!S.share.write && S.share.until < Date.now()))) unshare();
-put(); if (S.share?.write) { net = 'wait'; if (S.share.live) listen(); }
+put(); if (S.share?.write && S.share.clock) try { clock = unclock(JSON.parse(S.share.clock), S.match); } catch (e) {}
+if (S.share?.write) { net = 'wait'; if (S.share.live) listen(); }
 if (S.screen === 'share' && !NUBE) S.screen = S.match ? 'board' : 'setup';
 addEventListener('online', () => { if (shared()) flush(); else if (S.share && net) send(); });
 render();
